@@ -34,6 +34,8 @@
 import {
   archetypeProfile, recommendedAbilities, diceForAverage, rawForLanded, BASE_SHARE, SPECIAL_SHARE
 } from "./monster-archetypes.js";
+import { mitigateDamage } from "./combat.js";
+import { applyResistPct } from "./damage-types.js";
 
 const n = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 
@@ -162,18 +164,36 @@ export function themePvFactor(theme, level = null, archKey = null) {
   const phys = mid(t?.resist?.physique);
   const mag  = mid(t?.resist?.magique);
   if (!phys && !mag) return 1;
-  let f;
-  {
-    const keep = (pct) => Math.max(0, 1 - pct / 100);
-    // La livraison la MIEUX résistée décide, pas la moyenne des deux. La
-    // moyenne (ce que fait la pesée) suppose un groupe moitié armes moitié
-    // sorts ; face à un groupe d'armes — la référence même du calibrage —
-    // un chevalier spectral à 45 % de physique tenait 16 à 22 tours pour 8,5
-    // visés (mesuré sur le vrai moteur). En compensant sur le pire cas, la
-    // créature ne dépasse jamais sa durée, et le groupe qui apporte la bonne
-    // réponse (la magie contre un spectre) l'abat nettement plus vite : c'est
-    // la récompense de la lecture du monstre, pas une punition par défaut.
-    f = Math.min(keep(phys), keep(mag));
+  const keep = (pct) => Math.max(0, 1 - pct / 100);
+  // La livraison la MIEUX résistée décide, pas la moyenne des deux. La
+  // moyenne (ce que fait la pesée) suppose un groupe moitié armes moitié
+  // sorts ; face à un groupe d'armes — la référence même du calibrage — un
+  // chevalier spectral à 45 % de physique tenait 16 à 22 tours pour 8,5 visés
+  // (mesuré sur le vrai moteur). En compensant sur le pire cas, la créature
+  // ne dépasse jamais sa durée, et le groupe qui apporte la bonne réponse (la
+  // magie contre un spectre) l'abat plus vite : c'est la récompense de la
+  // lecture du monstre, pas une punition par défaut.
+  let f = Math.min(keep(phys), keep(mag));
+  if (level != null && archKey) {
+    // …et ce que la résistance retire VRAIMENT, avec les arrondis du moteur.
+    // `applyResistPct` arrondit au supérieur une seconde fois, après l'armure :
+    // sur un coup de 7 dégâts, 28 % de résistance n'en enlève qu'un (7 → 6),
+    // soit 14 % et non 28. Retirer 28 % des PV rendait le spectre nettement
+    // trop fragile (8 tours pour 11 sur un boss, mesuré aux dés). On moyenne
+    // sur quelques valeurs de coup autour de la référence pour lisser le
+    // palier d'arrondi.
+    const p = archetypeProfile(level, archKey);
+    const D = n(p.party.damagePerHit, 7);
+    const a = p.archetype;
+    const ratio = (fixe, redPct, elemPct) => {
+      let w = 0, wo = 0;
+      for (let r = Math.max(1, D - 2); r <= D + 2; r++) {
+        const base = mitigateDamage(r, fixe, redPct);
+        wo += base; w += applyResistPct(base, elemPct);
+      }
+      return wo > 0 ? w / wo : 1;
+    };
+    f = Math.min(ratio(p.defenses.armureFixe, a.armPct, phys), ratio(p.defenses.resistanceFixe, a.resPct, mag));
   }
   return Math.min(1.5, Math.max(0.5, f));
 }

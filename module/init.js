@@ -585,7 +585,7 @@ Hooks.once("ready", () => {
 
   game.settings.register("rpg", "peseeGroupeTaille", {
     name: "Pesée — taille du groupe",
-    hint: "Nombre de personnages joueurs pris comme référence pour estimer la durée de vie d'un monstre. Purement indicatif : n'affecte aucune règle, seulement l'encart « Pesée de rencontre » de la fiche monstre.",
+    hint: "Nombre de personnages joueurs de ta table. Le calibrage des monstres (bouton ⚡) et la pesée s'en servent pour fixer les PV d'une créature : laissé à 3 avec 4 joueurs, un boss tombe en 8 tours au lieu de 12 et le groupe gagne 95 à 99 fois sur 100 sans même réfléchir (simulé). Règle-le AVANT de calibrer, puis relance ⚡ sur les monstres déjà faits. N'affecte aucune règle.",
     scope: "world", config: true, type: Number,
     default: 3, requiresReload: false
   });
@@ -621,7 +621,7 @@ Hooks.once("ready", () => {
   // menace visée pour cette raison.
   game.settings.register("rpg", "peseeRegenGroupe", {
     name: "Pesée — régénération d'un PJ par tour",
-    hint: "PV qu'un personnage récupère à chaque tour de combat, équipement et passifs compris. Le calibrage des monstres l'ajoute aux dégâts qu'une créature doit infliger : sans ça, une créature calibrée sur le papier ne blesse personne. Purement indicatif : n'affecte aucune règle.",
+    hint: "PV qu'un personnage récupère à chaque tour de combat, équipement, passifs ET soins reçus compris. Le calibrage des monstres l'ajoute aux dégâts qu'une créature doit infliger : sans ça, une créature calibrée sur le papier ne blesse personne. C'est le réglage de difficulté du bestiaire : avec un soigneur dans le groupe, mets 3 (simulation : un boss passe de 100 % à ~90 % de victoires et de 27 % à ~37 % des PV du groupe dépensés) ; 5 pour un groupe très bien soigné qui veut des combats durs. Relance ⚡ sur les monstres après l'avoir changé. N'affecte aucune règle.",
     scope: "world", config: true, type: Number,
     default: 1, requiresReload: false
   });

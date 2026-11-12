@@ -400,6 +400,27 @@ Les seuils de palier de la pesée ont suivi (`MONSTER_TIERS` 42 / 75 au lieu de 
 boss ne tenant plus 25 tours, il pèse ~90–105 et non ~180). Un harnais de ce genre est le
 test à refaire après tout changement de formule de combat — la pesée seule ne le verra pas.
 
+**Ce harnais vit dans `tools/simulation/`** (`moteur.mjs` : chaque archétype face au PJ de
+référence ; `boss-contre-groupe.mjs` : un boss contre quatre personnages équipés, avec mana,
+fatigue, soins, potions, garde, états, spéciale sur deux cibles). Trois pièges du harnais lui-même :
+(1) **hors Foundry, `prepareDerivedData` n'est pas idempotent** — il réécrit `sys.regenPv` puis
+le relit comme base au recalcul suivant, donc la régénération s'auto-alimente ; Foundry repart
+de `_source` à chaque fois, et le harnais doit faire pareil (`prep()` reconstruit `system` depuis
+une copie source en ne gardant que PV/mana/fatigue/états) ; (2) `partyRefFor` lit ses trois
+réglages dans UN `try` : un bouchon de `game.settings.get` qui n'en fournit qu'un fait retomber
+les suivants sur leur défaut sans rien dire ; (3) une simulation en espérance est chaotique près
+du seuil de mort — régler sur des combats aux dés, jamais sur elle.
+
+Ce que la simulation à quatre a établi (guide §2 ter) : **la taille du groupe est le réglage qui
+décide** (calibré pour 3 et joué à 4, un boss est battu 94–99 fois sur 100 sans tactique) ; un
+groupe organisé avec un soigneur bat le boss « du livre » 95–100 fois sur 100 pour ~27 % de ses
+PV, le soigneur pesant plus que potion + garde + souffle réunis ; et `peseeRegenGroupe` est le
+vrai curseur de difficulté (3 avec un soigneur → ~90 % de victoires, ~37 % des PV). **La seconde
+passe d'arrondi compte** : `applyResistPct` arrondit au supérieur APRÈS l'armure, donc 28 % de
+résistance physique sur un coup de 7 n'en retire qu'un ; `themePvFactor` calcule la compensation
+de PV avec `mitigateDamage` + `applyResistPct` réels, moyennés sur quelques valeurs de coup —
+la règle `1 − rés` rendait un boss spectral trop fragile (8 tours pour 11).
+
 `GUIDE_PROGRESSION.md` (racine) est la version MJ de tout ça : table du groupe de référence
 niveau par niveau (PV, dégâts, mitigation visée, score d'armure à porter), tableaux des sept
 archétypes aux niveaux 1/3/5/8/12, composition de rencontre et rythme d'XP (100 XP par niveau,
@@ -418,7 +439,8 @@ rencontres). Trois règles tiennent le calibrage, et chacune a été mesurée su
 
 - **Une résistance à la livraison (`physique`/`magique`) se paie en PV ET en régénération**
   (`themePvFactor` + `applyThemeToBand`), et c'est la livraison la **mieux résistée** qui
-  décide (`min(1 − phys, 1 − mag)`), pas la moyenne des deux. La moyenne — ce que fait la
+  décide (le plus petit des deux rapports « dégâts encaissés avec / sans la résistance »,
+  calculés avec les arrondis réels du moteur), pas la moyenne des deux. La moyenne — ce que fait la
   pesée — suppose un groupe moitié armes moitié sorts ; contre un groupe d'armes, qui est la
   référence même du calibrage, un chevalier spectral tenait 16 à 22 tours pour 8,5 visés
   (mesuré sur le moteur). Compensée sur le pire cas, la créature ne dépasse jamais sa durée,

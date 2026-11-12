@@ -254,6 +254,89 @@ Ce qu'il faut y lire :
 
 ---
 
+## 2 ter. Un boss contre un vrai groupe de 4, équipé
+
+Le tableau précédent est le pire cas d'un groupe de référence abstrait. Celui-ci
+joue **quatre personnages distincts et équipés** — un guerrier au bouclier, un
+voleur à deux lames, un mage, un soigneur — dont les stats, les PV et l'armure
+suivent la table du §1, passés dans le **vrai calcul de fiche** du système
+(équipement, états, épuisement). Mana, fatigue, potions, garde, soins, brûlure
+du mage, état posé par le boss, capacité spéciale sur deux cibles : tout y est.
+600 combats aux dés par case (`node tools/simulation/boss-contre-groupe.mjs`).
+
+Lecture d'une case : **victoires · tours · PJ à terre (sur 4) · PV du groupe
+perdus à la fin**.
+
+**Le réglage « taille du groupe » décide de tout.** Boss sans thème :
+
+| Niveau | Calibré pour 3, joué à 4 (sans tactique) | Calibré pour 4, sans tactique | Calibré pour 4, groupe qui joue bien + 1 potion chacun |
+|---|---|---|---|
+| 3 | 94 % · 10 t · 0,7 · 42 % | 71 % · 15 t · 1,7 · 63 % | 95 % · 15 t · 0,4 · 33 % |
+| 5 | 99 % · 7 t · 0,2 · 28 % | 91 % · 11 t · 0,8 · 46 % | 100 % · 11 t · 0,1 · 25 % |
+| 8 | 96 % · 10 t · 0,4 · 39 % | 77 % · 14 t · 1,3 · 58 % | 99 % · 14 t · 0,2 · 30 % |
+| 10 | 98 % · 8 t · 0,3 · 34 % | 86 % · 13 t · 0,9 · 51 % | 100 % · 12 t · 0,2 · 28 % |
+| 12 | 98 % · 9 t · 0,3 · 34 % | 89 % · 13 t · 0,8 · 49 % | 100 % · 13 t · 0,1 · 27 % |
+
+- **À 4 joueurs avec le réglage laissé à 3, le boss est une formalité.** Mets la
+  taille réelle de ta table, puis relance ⚡.
+- **Un groupe organisé avec un soigneur bat le boss « du livre » presque à coup
+  sûr**, en y laissant un quart à un tiers de ses PV. Le calibrage vise un groupe
+  sans tactique ; dès que les joueurs jouent bien, il faut durcir (ci-dessous).
+
+**Ce que vaut chaque levier des joueurs** (boss calibré pour 4) :
+
+| Levier | Niveau 5 | Niveau 10 |
+|---|---|---|
+| rien | 89 % · 46 % des PV | 86 % · 51 % |
+| un soigneur | 98 % · 31 % | 97 % · 36 % |
+| une potion par PJ | 93 % · 41 % | 90 % · 46 % |
+| se mettre en garde le tour de la capacité spéciale | 94 % · 39 % | 87 % · 47 % |
+| reprendre son souffle avant l'épuisement | 93 % · 46 % | 89 % · 49 % |
+| tout à la fois | 100 % · 25 % | 99 % · 27 % |
+| rien, et le MJ acharne le plus blessé | 84 % · 49 % | 73 % · 57 % |
+
+Le soigneur pèse à lui seul plus que tous les autres leviers réunis. Un MJ qui
+concentre ses coups sur le plus blessé rend le combat nettement plus dur contre
+un groupe passif, et ne change presque rien contre un groupe soigné.
+
+**Le thème change le combat — pour qui ne lit pas le monstre.** Boss de feu,
+niveau 10 : **58 %** de victoires si le mage s'entête à lancer du feu (résisté à
+55 %), **100 %** s'il passe au givre (le boss y est vulnérable). Les autres
+thèmes restent dans la fourchette du boss sans thème (86 à 96 % sans tactique).
+
+**Composition, niveau 8, groupe qui joue bien :** équilibré 98 % · 14 tours ;
+sans soigneur 97 % · 11 tours (plus court, 35 % des PV) ; sans guerrier 98 % ;
+quatre guerriers 92 % · 18 tours ; deux mages et deux soigneurs **76 % · 32
+tours** — plus de mana, plus de dégâts.
+
+### Durcir pour un groupe qui joue bien : « régénération d'un PJ par tour »
+
+C'est le réglage de difficulté. Il dit au calibrage combien de PV un personnage
+récupère par tour, **soins compris** ; les monstres frappent d'autant plus fort.
+Groupe de 4 qui joue bien, une potion chacun, boss calibré pour 4 :
+
+| Régénération déclarée | Niv. 3 | Niv. 5 | Niv. 8 | Niv. 10 | Niv. 12 |
+|---|---|---|---|---|---|
+| 1 (défaut) | 95 % · 34 % | 99 % · 26 % | 99 % · 31 % | 100 % · 28 % | 100 % · 27 % |
+| **3** (un soigneur) | 69 % · 54 % | 90 % · 37 % | 87 % · 42 % | 94 % · 35 % | 94 % · 37 % |
+| 5 (groupe très soigné) | 40 % · 75 % | 71 % · 54 % | 65 % · 60 % | 76 % · 51 % | 82 % · 47 % |
+| 7 | 21 % · 87 % | 43 % · 73 % | 42 % · 75 % | 55 % · 67 % | 62 % · 62 % |
+
+**Avec un soigneur, mets 3** : le boss redevient un combat qu'on peut perdre
+(une fois sur dix) et qui coûte plus du tiers des PV. À 5, c'est un combat de
+fin d'arc au sens fort — un ou deux PJ à terre en moyenne. Le niveau 3 reste le
+plus dangereux à tous les réglages : garde les boss pour le niveau 5 si tu
+durcis. Ce réglage durcit **tout** le bestiaire, pas seulement les boss ; relance
+⚡ (ou « ♻️ Recalibrer ») après l'avoir changé.
+
+> Ces chiffres dépendent des quatre personnages simulés (décrits en tête de
+> `tools/simulation/boss-contre-groupe.mjs`) : un soin d'environ 0,8 × les dégâts
+> d'une attaque + 2 PV pour 2 mana, par exemple. Si les sorts de ta table sont
+> plus forts ou plus faibles, adapte le fichier et relance-le. Ne sont pas
+> simulés : déplacements, portées, couverture, agonie, sbires autour du boss.
+
+---
+
 ## 3. Composer une rencontre, et l'XP qui va avec
 
 > 💡 La macro **« ⚔️ Générateur de Rencontres (MJ) »** fait ce calcul pour
