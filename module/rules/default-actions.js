@@ -274,7 +274,17 @@ function defendActionData() {
       livraison: "physique",
       tag: "neutre",
       coutMana: 0,
-      fatigueCost: 0,
+      // 1 fatigue, comme une attaque — et c'est ce qui en fait un choix.
+      // Un combattant au contact peut attaquer ET se mettre en garde dans le
+      // même tour (deux slots différents) : gratuite, la garde serait donc
+      // permanente pour lui. Mesuré sur 800 combats aux dés (3 soldats,
+      // niveau 5) : garde gratuite permanente = 40 % des PV du groupe dépensés
+      // au lieu de 55 %, un quart de dégâts en moins pour rien. À 1 fatigue,
+      // attaquer + se garder en coûte 2 par tour : épuisé au 5ᵉ tour (−10 %
+      // aux stats, −1 au toucher, −1 m), et le gain retombe à ~neutre sur un
+      // combat long. Elle sert donc au bon moment — le gros coup qu'on voit
+      // venir — pas tout le temps.
+      fatigueCost: 1,
       difficulte: 0,
       range: { min: 0, max: 0 },
       targetCount: { min: 0, max: 0 },
@@ -302,8 +312,8 @@ function defendActionData() {
       description: "<p>Le personnage se met <b>en garde</b> : jusqu'au début de son "
                  + "prochain tour, les attaques qui le visent ont <b>+2 à leur seuil</b> "
                  + "(physiques comme magiques).</p>"
-                 + "<p>Coûte une action. Attaquer puis se mettre en garde occupe "
-                 + "les 2 actions du tour.</p>"
+                 + "<p>Coûte une action et <b>1 point de fatigue</b>. Attaquer puis se "
+                 + "mettre en garde occupe les 2 actions du tour.</p>"
     },
     flags: { [FLAG_SCOPE]: { [ACTION_KEY_FLAG]: "defense" } }
   };

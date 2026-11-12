@@ -31,8 +31,9 @@
 //      et il est plafonné à 40 % de ce budget. Une brûlure ajoutée ne fait
 //      donc pas monter la menace ; elle la déplace dans le temps.
 
-import { archetypeProfile, recommendedAbilities, diceForAverage } from "./monster-archetypes.js";
-import { mitigateDamage } from "./combat.js";
+import {
+  archetypeProfile, recommendedAbilities, diceForAverage, rawForLanded, BASE_SHARE, SPECIAL_SHARE
+} from "./monster-archetypes.js";
 
 const n = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 
@@ -74,7 +75,7 @@ export const MONSTER_THEMES = [
   },
   {
     key: "spectre", label: "Spectre", icon: "👻", tag: "obscurite", move: "ethere",
-    resist: { physique: [40, 50], obscurite: [50, 60], lumiere: [-50, -40], magique: [-15, -10], feu: [-15, -10] },
+    resist: { physique: [25, 30], obscurite: [50, 60], lumiere: [-50, -40], magique: [-15, -10], feu: [-15, -10] },
     onHit: { effectKey: "frisson", label: "Frisson", tag: "glace", dot: 0.2, duration: 2, removeBaseTN: 12 },
     names: ["Toucher glacé", "Hurlement d'outre-tombe"]
   },
@@ -161,17 +162,18 @@ export function themePvFactor(theme, level = null, archKey = null) {
   const phys = mid(t?.resist?.physique);
   const mag  = mid(t?.resist?.magique);
   if (!phys && !mag) return 1;
-  let f = 1 - (phys + mag) / 200;
-  if (level != null && archKey) {
-    const p = archetypeProfile(level, archKey);
-    const D = n(p.party.damagePerHit, 7);
-    const a = p.archetype;
-    const ph = mitigateDamage(D, p.defenses.armureFixe, a.armPct);
-    const mg = mitigateDamage(D, p.defenses.resistanceFixe, a.resPct);
-    const withElem = (v, pct) => Math.max(0, v * (1 - pct / 100));
-    const before = ph + mg;
-    const after  = withElem(ph, phys) + withElem(mg, mag);
-    if (before > 0) f = after / before;
+  let f;
+  {
+    const keep = (pct) => Math.max(0, 1 - pct / 100);
+    // La livraison la MIEUX résistée décide, pas la moyenne des deux. La
+    // moyenne (ce que fait la pesée) suppose un groupe moitié armes moitié
+    // sorts ; face à un groupe d'armes — la référence même du calibrage —
+    // un chevalier spectral à 45 % de physique tenait 16 à 22 tours pour 8,5
+    // visés (mesuré sur le vrai moteur). En compensant sur le pire cas, la
+    // créature ne dépasse jamais sa durée, et le groupe qui apporte la bonne
+    // réponse (la magie contre un spectre) l'abat nettement plus vite : c'est
+    // la récompense de la lecture du monstre, pas une punition par défaut.
+    f = Math.min(keep(phys), keep(mag));
   }
   return Math.min(1.5, Math.max(0.5, f));
 }
@@ -247,10 +249,10 @@ export function themedAbilities(level, archKey, themeKey, opts = {}) {
   const hit = p.menace.hitM;
   const rate = 1 / (1 + n(sig.cooldown, 0));
   // Budget « posé » de la signature, par UTILISATION, en dégâts encaissés :
-  // 0,6 × la menace par tour pour une base d'élite/boss, 2 × pour sa spéciale,
+  // 0,5 × la menace par tour pour une base d'élite/boss, 2 × pour sa spéciale,
   // 1 × pour un archétype sans spéciale (monster-archetypes.js, section 4).
   const goal = n(p.menace.parTour);
-  const perUseGoal = specs.length > 1 ? (sigIdx === 1 ? 2 : 0.6) * goal : goal;
+  const perUseGoal = specs.length > 1 ? (sigIdx === 1 ? SPECIAL_SHARE : BASE_SHARE) * goal : goal;
 
   let dot = 0;
   if (n(fx.dot) > 0) {
@@ -258,9 +260,13 @@ export function themedAbilities(level, archKey, themeKey, opts = {}) {
     // Plafond : l'état ne porte jamais plus de 40 % de la capacité.
     const share = () => dotExpectedPerTurn(dot, fx.duration, hit, rate) / Math.max(0.1, rate);
     while (dot > 1 && share() > 0.4 * perUseGoal) dot -= 1;
+    // Même à 1 par tour, l'état pèse plus de 40 % de la capacité : c'est le
+    // cas de la piétaille, dont le coup entier vaut 2 dégâts. Elle garde
+    // l'élément du thème mais ne pose rien — un saignement de 1/tour lui
+    // faisait enlever 9 % des PV d'un PJ par tour pour 6 visés.
+    if (share() > 0.4 * perUseGoal) return specs;
     const dotPerUse = share();
-    const red = Math.max(0.3, 1 - n(p.party.reductionPct) / 100);
-    const raw = (perUseGoal - dotPerUse) / Math.max(0.05, hit) / red - n(p.menace.statBonus);
+    const raw = rawForLanded((perUseGoal - dotPerUse) / Math.max(0.05, hit), p.party.reductionPct) - n(p.menace.statBonus);
     const d = diceForAverage(raw);
     sig.dice = d.dice; sig.flat = d.flat;
   }
@@ -322,7 +328,11 @@ export function themedAbilityItemData(spec, { img = "icons/svg/sword.svg" } = {}
       }],
       effectsUI,
       description: spec.note ?? ""
-    }
+    },
+    // Marque « capacité générée par le calibrage » : c'est ce qui permet de la
+    // REMPLACER lors d'un recalibrage sans jamais toucher à une capacité que
+    // le MJ a écrite (ou retouchée puis renommée) à la main.
+    flags: { rpg: { generatedAbility: true } }
   };
 }
 
@@ -369,14 +379,17 @@ export function themedAbilitiesForLevels(levels, archKey, themeKey) {
     // « par 10 » supposait), et la stat effective qu'aura l'exemplaire.
     const pts = per.map(({ l, p, specs }) => {
       const s = specs[i];
-      const S = n(p.stats?.[stat]) + l;
-      return { R: diceAvg(s.dice) + n(s.flat) + Math.floor(n(p.stats?.[stat]) / 10), S };
+      const S = n(p.effStats?.[stat]);
+      return { R: diceAvg(s.dice) + n(s.flat) + Math.floor(S / 10), S };
     });
     let best = null;
     for (let d = 1; d <= 10; d++) {
       const base = pts.reduce((acc, q) => acc + (q.R - Math.floor(q.S / d)), 0) / pts.length;
       if (base < 1) continue;
-      const err = pts.reduce((acc, q) => acc + (q.R - base - Math.floor(q.S / d)) ** 2, 0);
+      // Erreur mesurée sur les dés RÉELLEMENT écrits : `diceForAverage` ne
+      // descend pas sous 1d4, donc une base de 1,5 se réalise à 2,5.
+      const real = diceForAverage(base).average;
+      const err = pts.reduce((acc, q) => acc + (q.R - real - Math.floor(q.S / d)) ** 2, 0);
       if (!best || err < best.err - 1e-9) best = { d, base, err };
     }
     if (!best) return;
@@ -385,5 +398,51 @@ export function themedAbilitiesForLevels(levels, archKey, themeKey) {
     spec.per = best.d; spec.perStep = 1;
     spec.note = `${spec.note} · +1 dégât par ${best.d} ${stat === "force" ? "Force" : "Intelligence"} (suit le niveau ${lv[0]}–${lv[lv.length - 1]})`;
   });
+  return out;
+}
+
+
+/**
+ * Recalibre un monstre déjà calibré : plages de génération recalculées pour
+ * ses niveaux, capacités GÉNÉRÉES remplacées (flags.rpg.generatedAbility).
+ * Une capacité sans cette marque est une capacité du MJ : jamais touchée.
+ * `archKey`/`themeKey` par défaut : ceux retenus sur l'acteur (flags.rpg).
+ * Client du MJ. Renvoie { levels, replaced, created } ou null si rien à faire.
+ */
+export async function recalibrateMonster(actor, { archKey = null, themeKey = null, abilities = true } = {}) {
+  if (!actor || actor.type !== "monster") return null;
+  const arch = archKey ?? actor.getFlag?.("rpg", "archetype") ?? actor.flags?.rpg?.archetype;
+  if (!arch) return null;
+  const theme = getTheme(themeKey ?? actor.getFlag?.("rpg", "theme") ?? actor.flags?.rpg?.theme).key;
+  const levels = String(actor.system?.gen?.levelsCsv ?? "").split(/[,\s;.]+/).map(Number).filter(v => v > 0);
+  if (!levels.length) return null;
+  const { buildBand } = await import("./monster-archetypes.js");
+  const bands = {};
+  for (const lvl of levels) bands[String(lvl)] = applyThemeToBand(buildBand(lvl, arch), theme, lvl, arch);
+  // Fusion d'objets de Foundry : la bande d'un niveau retiré de la liste reste
+  // en place (comme avant), mais `pickLevel` ne tire que parmi les niveaux
+  // listés, donc elle est inerte.
+  await actor.update({ "system.gen.bands": bands, "flags.rpg.archetype": arch, "flags.rpg.theme": theme });
+  let replaced = 0, created = 0;
+  if (abilities) {
+    const old = Array.from(actor.items ?? []).filter(i => i.type === "spell" && i.flags?.rpg?.generatedAbility);
+    if (old.length) { await actor.deleteEmbeddedDocuments("Item", old.map(i => i.id)); replaced = old.length; }
+    const kept = new Set(Array.from(actor.items ?? []).filter(i => i.type === "spell").map(i => String(i.name).toLowerCase()));
+    const data = themedAbilitiesForLevels(levels, arch, theme)
+      .filter(s => !kept.has(String(s.label).toLowerCase()))
+      .map(s => themedAbilityItemData(s, { img: actor.img }));
+    if (data.length) { await actor.createEmbeddedDocuments("Item", data); created = data.length; }
+  }
+  return { levels, replaced, created };
+}
+
+/** Recalibre tous les monstres du monde dont l'archétype est connu. Client du MJ. */
+export async function recalibrateAllMonsters({ abilities = true } = {}) {
+  const out = [];
+  for (const a of Array.from(globalThis.game?.actors ?? [])) {
+    if (a.type !== "monster" || !(a.flags?.rpg?.archetype)) continue;
+    try { const r = await recalibrateMonster(a, { abilities }); if (r) out.push({ name: a.name, ...r }); }
+    catch (e) { console.error("[RPG] recalibrage :", a.name, e); out.push({ name: a.name, error: String(e?.message ?? e) }); }
+  }
   return out;
 }

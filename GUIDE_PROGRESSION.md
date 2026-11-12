@@ -124,8 +124,8 @@ ils tombent d'accord, ta créature est calibrée.
 | 🪓 **Brute** | lente, blindée, frappe très fort | 1 (+ du menu fretin) |
 | 🏹 **Rôdeur** | rapide, dur à toucher, fragile ; tire et décroche | 2 |
 | ✨ **Mage** | frappe très fort à distance, s'effondre au contact | 2 (protégés par le reste) |
-| 🛡️ **Élite** | mini-boss ; 9 tours et une capacité qui fait mal | 1 |
-| 👑 **Boss** | combat de fin d'arc, 16 tours | 1, jamais accompagné d'un autre |
+| 🛡️ **Élite** | mini-boss ; ~10 tours et une capacité qui fait mal | 1 |
+| 👑 **Boss** | combat de fin d'arc, ~15 tours | 1, jamais accompagné d'autre chose que de la piétaille |
 
 Le nombre d'exemplaires n'est pas décoratif : **le calibrage compte dessus**.
 La régénération du groupe est un flux unique sur le PJ visé, pas un flux par
@@ -142,101 +142,115 @@ plus intéressant du système pour récompenser un groupe qui prépare le combat
 
 #### Niveau 1
 
-| Archétype | À jouer par | PV | Score arm./rés. | Armure fixe | Dex | End | Capacité(s) | Vitesse | XP | Palier (pesée) |
+| Archétype | À jouer par | PV | Réduction arm./rés. | Armure fixe | Dex | End | Capacité(s) | Vitesse | XP | Palier (pesée) |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 🐀 Piétaille | 6 | 11 | 13/7 | 0/0 | 5 | 3 | 1d6+1 | 8 m | 11 | Trivial |
-| 🗡️ Soldat | 3 | 18 | 27/17 | 1/0 | 5 | 5 | 2d6+3 | 8 m | 25 | Mineur |
-| 🪓 Brute | 1 | 24 | 51/20 | 2/0 | 4 | 8 | 5d6+5 | 6 m | 38 | Sérieux |
-| 🏹 Rôdeur | 2 | 16 | 13/13 | 0/0 | 7 | 4 | 5d6+3 | 11 m | 30 | Sérieux |
-| ✨ Mage | 2 | 16 | 7/52 | 0/1 | 4 | 3 | 5d6+4 | 7 m | 30 | Sérieux |
-| 🛡️ Élite | 1 | 42 | 51/43 | 2/1 | 6 | 7 | 2d6+1 · 6d6+5 (recharge 2) | 9 m | 75 | Élite |
-| 👑 Boss | 1 | 54 | 72/66 | 3/2 | 7 | 10 | 1d6+2 · 4d6+4 (recharge 2) | 9 m | 188 | Boss |
+| 🐀 Piétaille | 6 | 11 | 8 % / 5 % | 0/0 | 5 | 3 | 1d6+1 | 8 m | 11 | Trivial |
+| 🗡️ Soldat | 3 | 18 | 15 % / 10 % | 1/0 | 5 | 5 | 2d6+1 | 8 m | 25 | Mineur |
+| 🪓 Brute | 1 | 25 | 25 % / 12 % | 2/0 | 4 | 8 | 5d6+4 | 6 m | 38 | Sérieux |
+| 🏹 Rôdeur | 2 | 16 | 8 % / 8 % | 0/0 | 7 | 4 | 4d6+6 | 11 m | 30 | Sérieux |
+| ✨ Mage | 2 | 16 | 5 % / 25 % | 0/1 | 4 | 3 | 5d6+3 | 7 m | 30 | Sérieux |
+| 🛡️ Élite | 1 | 44 | 25 % / 22 % | 2/1 | 6 | 7 | 1d6+2 · 6d6+4 (recharge 2) | 9 m | 75 | Élite |
+| 👑 Boss | 1 | 44 | 32 % / 30 % | 3/2 | 7 | 10 | 1d6+1 · 4d6+4 (recharge 2) | 9 m | 188 | Boss |
 
 #### Niveau 3
 
-| Archétype | À jouer par | PV | Score arm./rés. | Armure fixe | Dex | End | Capacité(s) | Vitesse | XP | Palier (pesée) |
+| Archétype | À jouer par | PV | Réduction arm./rés. | Armure fixe | Dex | End | Capacité(s) | Vitesse | XP | Palier (pesée) |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 🐀 Piétaille | 6 | 14 | 13/7 | 0/0 | 8 | 5 | 1d6+3 | 8 m | 11 | Trivial |
-| 🗡️ Soldat | 3 | 21 | 25/15 | 1/0 | 9 | 9 | 3d6+1 | 8 m | 25 | Mineur |
-| 🪓 Brute | 1 | 36 | 49/18 | 2/0 | 6 | 14 | 6d6+8 | 6 m | 38 | Élite |
-| 🏹 Rôdeur | 2 | 20 | 12/12 | 0/0 | 13 | 6 | 6d6+6 | 11 m | 30 | Sérieux |
-| ✨ Mage | 2 | 20 | 7/52 | 0/1 | 7 | 5 | 6d6+6 | 7 m | 30 | Sérieux |
-| 🛡️ Élite | 1 | 63 | 49/41 | 2/1 | 11 | 13 | 2d6+2 · 7d6+8 (recharge 2) | 9 m | 75 | Élite |
-| 👑 Boss | 1 | 90 | 69/63 | 3/2 | 12 | 18 | 1d6+3 · 5d6+5 (recharge 2) | 9 m | 188 | Boss |
+| 🐀 Piétaille | 6 | 14 | 8 % / 5 % | 0/0 | 8 | 5 | 1d6+2 | 8 m | 11 | Trivial |
+| 🗡️ Soldat | 3 | 21 | 15 % / 10 % | 1/0 | 9 | 9 | 2d6+2 | 8 m | 25 | Mineur |
+| 🪓 Brute | 1 | 37 | 25 % / 12 % | 2/0 | 6 | 14 | 6d6+7 | 6 m | 38 | Sérieux |
+| 🏹 Rôdeur | 2 | 20 | 8 % / 8 % | 0/0 | 13 | 6 | 6d6+6 | 11 m | 30 | Sérieux |
+| ✨ Mage | 2 | 20 | 5 % / 25 % | 0/1 | 7 | 5 | 6d6+6 | 7 m | 30 | Sérieux |
+| 🛡️ Élite | 1 | 65 | 25 % / 22 % | 2/1 | 11 | 13 | 2d6 · 7d6+8 (recharge 2) | 9 m | 75 | Élite |
+| 👑 Boss | 1 | 73 | 32 % / 30 % | 3/2 | 12 | 18 | 1d6+1 · 5d6+5 (recharge 2) | 9 m | 188 | Boss |
 
 #### Niveau 5
 
-| Archétype | À jouer par | PV | Score arm./rés. | Armure fixe | Dex | End | Capacité(s) | Vitesse | XP | Palier (pesée) |
+| Archétype | À jouer par | PV | Réduction arm./rés. | Armure fixe | Dex | End | Capacité(s) | Vitesse | XP | Palier (pesée) |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 🐀 Piétaille | 6 | 17 | 12/6 | 0/0 | 12 | 8 | 2d6 | 8 m | 11 | Mineur |
-| 🗡️ Soldat | 3 | 24 | 24/14 | 2/0 | 13 | 13 | 3d6+5 | 8 m | 25 | Sérieux |
-| 🪓 Brute | 1 | 36 | 46/15 | 3/0 | 9 | 21 | 8d6+8 | 6 m | 38 | Élite |
-| 🏹 Rôdeur | 2 | 25 | 11/11 | 0/0 | 18 | 9 | 8d6+6 | 11 m | 30 | Sérieux |
-| ✨ Mage | 2 | 25 | 6/51 | 0/2 | 10 | 8 | 8d6+6 | 7 m | 30 | Sérieux |
-| 🛡️ Élite | 1 | 63 | 47/39 | 3/2 | 16 | 18 | 3d6+1 · 9d6+10 (recharge 2) | 9 m | 75 | Élite |
-| 👑 Boss | 1 | 90 | 67/61 | 4/3 | 17 | 26 | 2d6 · 6d6+7 (recharge 2) | 9 m | 188 | Boss |
+| 🐀 Piétaille | 6 | 17 | 8 % / 5 % | 0/0 | 12 | 8 | 1d6+3 | 8 m | 11 | Trivial |
+| 🗡️ Soldat | 3 | 24 | 15 % / 10 % | 2/0 | 13 | 13 | 3d6+2 | 8 m | 25 | Mineur |
+| 🪓 Brute | 1 | 37 | 25 % / 12 % | 3/0 | 9 | 21 | 8d6+7 | 6 m | 38 | Sérieux |
+| 🏹 Rôdeur | 2 | 25 | 8 % / 8 % | 0/0 | 18 | 9 | 8d6+6 | 11 m | 30 | Sérieux |
+| ✨ Mage | 2 | 25 | 5 % / 25 % | 0/2 | 10 | 8 | 8d6+6 | 7 m | 30 | Sérieux |
+| 🛡️ Élite | 1 | 65 | 25 % / 22 % | 3/2 | 16 | 18 | 2d6+2 · 9d6+10 (recharge 2) | 9 m | 75 | Élite |
+| 👑 Boss | 1 | 73 | 32 % / 30 % | 4/3 | 17 | 26 | 1d6+1 · 6d6+6 (recharge 2) | 9 m | 188 | Boss |
 
 #### Niveau 8
 
-| Archétype | À jouer par | PV | Score arm./rés. | Armure fixe | Dex | End | Capacité(s) | Vitesse | XP | Palier (pesée) |
+| Archétype | À jouer par | PV | Réduction arm./rés. | Armure fixe | Dex | End | Capacité(s) | Vitesse | XP | Palier (pesée) |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 🐀 Piétaille | 6 | 20 | 11/5 | 0/0 | 17 | 11 | 2d6+3 | 8 m | 11 | Mineur |
-| 🗡️ Soldat | 3 | 30 | 22/12 | 3/0 | 19 | 19 | 5d6+3 | 8 m | 25 | Sérieux |
-| 🪓 Brute | 1 | 48 | 43/12 | 4/0 | 13 | 30 | 11d6+11 | 6 m | 38 | Élite |
-| 🏹 Rôdeur | 2 | 29 | 10/10 | 0/0 | 27 | 13 | 11d6+10 | 11 m | 30 | Sérieux |
-| ✨ Mage | 2 | 32 | 5/50 | 0/3 | 15 | 11 | 11d6+10 | 7 m | 30 | Élite |
-| 🛡️ Élite | 1 | 84 | 44/36 | 4/3 | 23 | 27 | 3d6+5 · 13d6+12 (recharge 2) | 9 m | 75 | Boss |
-| 👑 Boss | 1 | 126 | 63/57 | 5/4 | 25 | 38 | 2d6+2 · 8d6+10 (recharge 2) | 9 m | 188 | Boss |
+| 🐀 Piétaille | 6 | 20 | 8 % / 5 % | 0/0 | 17 | 11 | 2d6+2 | 8 m | 11 | Trivial |
+| 🗡️ Soldat | 3 | 30 | 15 % / 10 % | 3/0 | 19 | 19 | 4d6+3 | 8 m | 25 | Mineur |
+| 🪓 Brute | 1 | 50 | 25 % / 12 % | 4/0 | 13 | 30 | 11d6+11 | 6 m | 38 | Sérieux |
+| 🏹 Rôdeur | 2 | 29 | 8 % / 8 % | 0/0 | 27 | 13 | 11d6+10 | 11 m | 30 | Sérieux |
+| ✨ Mage | 2 | 32 | 5 % / 25 % | 0/3 | 15 | 11 | 11d6+9 | 7 m | 30 | Sérieux |
+| 🛡️ Élite | 1 | 87 | 25 % / 22 % | 4/3 | 23 | 27 | 3d6+2 · 13d6+11 (recharge 2) | 9 m | 75 | Élite |
+| 👑 Boss | 1 | 102 | 32 % / 30 % | 5/4 | 25 | 38 | 1d6+3 · 8d6+9 (recharge 2) | 9 m | 188 | Boss |
 
 #### Niveau 12
 
-| Archétype | À jouer par | PV | Score arm./rés. | Armure fixe | Dex | End | Capacité(s) | Vitesse | XP | Palier (pesée) |
+| Archétype | À jouer par | PV | Réduction arm./rés. | Armure fixe | Dex | End | Capacité(s) | Vitesse | XP | Palier (pesée) |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 🐀 Piétaille | 6 | 26 | 9/3 | 0/0 | 24 | 16 | 3d6+4 | 8 m | 11 | Mineur |
-| 🗡️ Soldat | 3 | 36 | 19/9 | 4/0 | 27 | 27 | 7d6+7 | 8 m | 25 | Sérieux |
-| 🪓 Brute | 1 | 60 | 39/8 | 5/0 | 19 | 43 | 17d6+16 | 6 m | 38 | Élite |
-| 🏹 Rôdeur | 2 | 34 | 8/8 | 0/0 | 38 | 19 | 15d6+14 | 11 m | 30 | Sérieux |
-| ✨ Mage | 2 | 41 | 3/48 | 0/4 | 22 | 16 | 15d6+14 | 7 m | 30 | Élite |
-| 🛡️ Élite | 1 | 105 | 41/33 | 5/4 | 32 | 38 | 5d6+6 · 19d6+19 (recharge 2) | 9 m | 75 | Boss |
-| 👑 Boss | 1 | 162 | 57/51 | 6/5 | 35 | 54 | 3d6+4 · 13d6+12 (recharge 2) | 9 m | 188 | Boss |
+| 🐀 Piétaille | 6 | 26 | 8 % / 5 % | 0/0 | 24 | 16 | 3d6+3 | 8 m | 11 | Trivial |
+| 🗡️ Soldat | 3 | 36 | 15 % / 10 % | 4/0 | 27 | 27 | 6d6+5 | 8 m | 25 | Mineur |
+| 🪓 Brute | 1 | 62 | 25 % / 12 % | 5/0 | 19 | 43 | 17d6+15 | 6 m | 38 | Sérieux |
+| 🏹 Rôdeur | 2 | 34 | 8 % / 8 % | 0/0 | 38 | 19 | 15d6+14 | 11 m | 30 | Sérieux |
+| ✨ Mage | 2 | 41 | 5 % / 25 % | 0/4 | 22 | 16 | 15d6+14 | 7 m | 30 | Sérieux |
+| 🛡️ Élite | 1 | 109 | 25 % / 22 % | 5/4 | 32 | 38 | 4d6+4 · 19d6+18 (recharge 2) | 9 m | 75 | Élite |
+| 👑 Boss | 1 | 131 | 32 % / 30 % | 6/5 | 35 | 54 | 2d6+3 · 13d6+11 (recharge 2) | 9 m | 188 | Boss |
 
 ---
 
 ## 2 bis. Ce que coûte réellement une rencontre
 
-Ces chiffres sortent d'une **simulation** du combat avec les valeurs que le
-bouton ⚡ écrit : les PJ concentrent leur feu, les monstres aussi, la régen
-s'applique à chaque tour. Trois valeurs par case : **niveau 1 / 5 / 10**.
+Ces chiffres ne sont pas une estimation : ils sortent de **1 000 combats joués
+aux dés par case**, avec le **vrai moteur du système** (les stats dérivées de la
+fiche, le seuil de touché, l'armure, l'arrondi des dégâts) et les valeurs que
+le bouton ⚡ écrit. Groupe de 3 PJ de référence, **sans aucune tactique** : pas
+de soin, pas de potion, pas de garde, pas de terrain, et des monstres qui
+concentrent parfaitement leurs coups. Trois valeurs par case : **niveau 1 / 5 / 10**.
 
-| Rencontre | Tours de combat | PV du groupe dépensés | Plus gros coup encaissé |
-|---|---|---|---|
-| 6 × 🐀 Piétaille | 8 / 8 / 8 | 49 % / 44 % / 46 % | 17 % / 15 % / 15 % |
-| 3 × 🗡️ Soldat | 8 / 8 / 8 | 58 % / 55 % / 57 % | 33 % / 30 % / 30 % |
-| 1 × 🪓 Brute | 5 / 5 / 4 | 43 % / 43 % / 32 % | 73 % / 70 % / 68 % |
-| 2 × 🏹 Rôdeur | 4 / 4 / 4 | 44 % / 45 % / 45 % | 67 % / 65 % / 59 % |
-| 2 × ✨ Mage | 4 / 4 / 4 | 47 % / 45 % / 46 % | 70 % / 65 % / 61 % |
-| 1 × 🛡️ Élite | 9 / 9 / 9 | 60 % / 58 % / 58 % | 83 % / 78 % / 76 % |
-| 1 × 👑 Boss | 18 / 16 / 16 | 96 % / 78 % / 77 % | 60 % / 54 % / 52 % |
+| Rencontre | Tours de combat | PV du groupe dépensés | PJ à terre (sur 3) | Combats gagnés | Plus gros coup (moyen) |
+|---|---|---|---|---|---|
+| 6 × 🐀 Piétaille | 11 / 11 / 10 | 57 % / 57 % / 54 % | 1,4 / 1,3 / 1,2 | 81 % / 84 % / 86 % | 17 % / 15 % / 14 % |
+| 3 × 🗡️ Soldat | 10 / 9 / 10 | 63 % / 54 % / 60 % | 1,6 / 1,2 / 1,4 | 71 % / 84 % / 77 % | 27 % / 26 % / 24 % |
+| 1 × 🪓 Brute | 6 / 6 / 6 | 47 % / 40 % / 46 % | 1,1 / 0,9 / 1,1 | 82 % / 89 % / 87 % | 70 % / 67 % / 67 % |
+| 2 × 🏹 Rôdeur | 5 / 5 / 5 | 50 % / 52 % / 56 % | 1,2 / 1,3 / 1,4 | 78 % / 79 % / 71 % | 63 % / 65 % / 58 % |
+| 2 × ✨ Mage | 5 / 5 / 5 | 51 % / 50 % / 55 % | 1,2 / 1,2 / 1,4 | 77 % / 80 % / 76 % | 67 % / 65 % / 59 % |
+| 1 × 🛡️ Élite | 11 / 10 / 13 | 53 % / 46 % / 64 % | 1,3 / 1,1 / 1,7 | 76 % / 86 % / 61 % | 80 % / 78 % / 74 % |
+| 1 × 👑 Boss | 14 / 13 / 17 | 54 % / 45 % / 66 % | 1,3 / 1,0 / 1,7 | 79 % / 93 % / 63 % | 60 % / 54 % / 52 % |
 
 Ce qu'il faut y lire :
 
+- **C'est le pire cas, et il est gagné trois fois sur quatre.** Une rencontre
+  normale coûte environ la moitié des PV du groupe et met en moyenne un PJ à
+  terre. Tout ce que tes joueurs font de malin (soigner, boire une potion, se
+  mettre à couvert, protéger le blessé, étaler les coups) fait baisser ces
+  chiffres — c'est exactement la marge où le combat devient tactique.
 - **Les combats sont longs, et c'est voulu.** Une bande de piétaille ou une
-  escouade de soldats tient 8 tours ; un boss en tient 16. Le nombre de tours
-  est réglé par l'objectif `tkill` de chaque archétype, pas par ses dégâts.
+  escouade de soldats tient une dizaine de tours ; une élite 10 à 13 ; un boss
+  13 à 17.
 - **Les gros monstres tapent fort, et c'est voulu aussi.** Une brute, un
-  rôdeur ou un mage enlèvent **60 à 73 % des PV d'un PJ en un seul coup**, et
-  la capacité à recharge d'une élite peut en enlever 83 %. La menace n'est pas
-  étalée à l'identique tous les tours : la capacité de base porte 60 % de la
+  rôdeur ou un mage enlèvent **60 à 70 % des PV d'un PJ en un seul coup**, et
+  la capacité à recharge d'une élite en enlève ~80 %. La menace n'est pas
+  étalée à l'identique tous les tours : la capacité de base porte 50 % de la
   menace, la spéciale en porte 200 % et tombe un tour sur trois. Un gros coup
-  qu'on voit venir se joue (on se protège, on écourte, on interpose le
-  bouclier) ; la même menace lissée n'est qu'une soustraction.
-- **Un boss est un vrai risque de mort**, et au **niveau 1-2 il est à la limite
-  du massacre** (96 % des PV du groupe dépensés). À ces niveaux-là, préfère une
-  élite ; garde le boss pour le niveau 3 et au-delà.
-- La simulation est un **pire cas** : elle suppose zéro tactique, zéro soin,
-  zéro terrain, et des monstres qui concentrent parfaitement leurs coups sur un
-  seul PJ. À la vraie table, tes joueurs feront mieux — c'est justement là que
-  le combat devient stratégique.
+  qu'on voit venir se joue (on se met en garde ce tour-là, on s'abrite, on
+  écourte) ; la même menace lissée n'est qu'une soustraction.
+- **Un boss est un vrai risque**, pas une exécution : battu deux fois sur trois
+  à quatre fois sur cinq sans tactique. Garde-le quand même pour le niveau 3 et
+  au-delà, et jamais accompagné d'autre chose que de la piétaille.
+- **Deux potions de soin par PJ** font passer une rencontre de soldats de 54 %
+  à 44 % de PV dépensés (niveau 5). **Se mettre en garde** en renonçant à
+  attaquer est un mauvais calcul sauf au bon moment (le tour de la capacité
+  spéciale) ; attaquer *et* se garder est rentable mais coûte 2 points de
+  fatigue par tour — épuisé au cinquième.
+
+> ℹ️ Ces tableaux ont été refaits après un audit du calibrage contre le moteur.
+> Les monstres calibrés **avant** gardent leurs anciennes plages : relance ⚡ sur
+> leur fiche, ou coche « ♻️ Recalibrer » dans la macro « 📚 Installer la
+> campagne » (seules les capacités générées sont remplacées, jamais les tiennes).
 
 ---
 
@@ -272,9 +286,10 @@ Exemples qui font 1 :
   choisir une cible ;
 - 1 élite seule — un duel.
 
-Un **boss** vaut 2,5 rencontres : c'est un combat qui consomme ~80 % des PV du
-groupe. Ne l'accompagne pas d'une autre créature sérieuse, et prévois une
-sortie (fuite, phase 2, renfort) plutôt qu'un TPK.
+Un **boss** compte 2,5 dans le budget et rapporte 2,5 fois l'XP : c'est le
+combat le plus long du bestiaire (~15 tours), il coûte en moyenne 55 à 65 % des
+PV du groupe et se perd une fois sur quatre sans tactique. Ne l'accompagne que
+de piétaille, et prévois une sortie (fuite, phase 2, renfort) plutôt qu'un TPK.
 
 **Rythme conseillé par niveau** : 3 rencontres normales + 1 rencontre plus dure
 (élite, ou double rencontre), et la montée de niveau tombe.

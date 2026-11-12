@@ -706,8 +706,17 @@ elles ne sont même pas envoyées dans le contexte de rendu (_prepareNpcContext)
                 </div>
               </div>
             </div>
+            <div class="stat-row">
+              <label>Esquive</label>
+              <div class="stat-cols">
+                <div class="stat-col">
+                  <small class="muted">Seuil des attaques reçues</small>
+                  <input type="text" value="{{#if (gte system.derived.esquive 0)}}+{{/if}}{{system.derived.esquive}}" disabled />
+                </div>
+              </div>
+            </div>
           </div>
-          <small class="muted">Positif = plus facile à toucher (réduit le TN nécessaire), négatif = plus dur. Vient de l'équipement, des sorts/effets, de la couverture ou de l'épuisement.</small>
+          <small class="muted">Toucher : positif = tes coups portent plus facilement. Esquive : positif = on te touche plus difficilement (« Se défendre » +2, bouclier, couverture) ; négatif = tu es exposé (pris en flanc). Vient de l'équipement, des sorts/effets, de ta position ou de l'épuisement.</small>
         </section>
 
         <section class="panel-states" style="grid-column: 1 / -1;">

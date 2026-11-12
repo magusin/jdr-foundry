@@ -1577,8 +1577,12 @@ export const PARTY_REF = partyRefFor(1);
 const MONSTER_TIERS = [
   { max: 3,   key: "trivial",  label: "Trivial",   hint: "figurant — un PJ seul s'en occupe" },
   { max: 12,  key: "mineur",   label: "Mineur",    hint: "à jouer par 2-3 pour faire un combat" },
-  { max: 35,  key: "serieux",  label: "Sérieux",   hint: "un vrai combat seul ou à deux" },
-  { max: 90,  key: "elite",    label: "Élite",     hint: "mini-boss, un seul suffit" },
+  // Seuils recalés sur les archétypes tels que le moteur les joue réellement
+  // (monster-archetypes.js) : brute/mage 19–40, élite 47–60, boss 88–108.
+  // Ils valaient 35 et 90, posés quand un boss tenait 25 tours au lieu de 12
+  // et pesait donc le double — un boss de niveau 5 lisait alors « Élite ».
+  { max: 42,  key: "serieux",  label: "Sérieux",   hint: "un vrai combat seul ou à deux" },
+  { max: 75,  key: "elite",    label: "Élite",     hint: "mini-boss, un seul suffit" },
   { max: Infinity, key: "boss", label: "Boss",     hint: "⚠️ vérifie que le groupe peut le blesser" }
 ];
 
@@ -1678,7 +1682,14 @@ export function monsterProfileFromBand(band, lvl, which = "mid", label = "Monstr
   const s = band?.stats ?? {};
   const d = band?.defenses ?? {};
   const pick = (r, fb = 0) => bandPick(r, which, fb);
-  const endurance = Math.max(0, pick(s.endurance));
+  // Le moteur ajoute +1 par NIVEAU à chaque principale de tout acteur, monstre
+  // compris (prepareDerivedData), par-dessus ce que la bande écrit : le
+  // profil doit le porter aussi, sinon la pesée décrit une créature plus
+  // faible que celle qui sera posée (seuils de touché, score issu de
+  // l'Endurance, PV, bonus de dégâts — tout en découle).
+  const lvlBonus = Math.max(1, n(lvl, 1));
+  const stat = (r) => Math.max(0, pick(r)) + lvlBonus;
+  const endurance = stat(s.endurance);
   const pvBase = Math.max(1, pick(band?.pv, 30));
   return {
     label,
@@ -1695,8 +1706,8 @@ export function monsterProfileFromBand(band, lvl, which = "mid", label = "Monstr
     // fiche, et c'est l'appelant qui la fournit.
     allonge: n(band?.allonge, 1),
     principales: {
-      force: Math.max(0, pick(s.force)), intelligence: Math.max(0, pick(s.intelligence)),
-      dexterite: Math.max(0, pick(s.dexterite)), acuite: Math.max(0, pick(s.acuite)),
+      force: stat(s.force), intelligence: stat(s.intelligence),
+      dexterite: stat(s.dexterite), acuite: stat(s.acuite),
       endurance
     },
     defenses: {

@@ -615,6 +615,24 @@
           </div>`;
         })()}
 
+        <!-- Consommables utilisables (rules/consumables.js) : même action
+             « Récupération » que le bouton ci-dessus, validée par le MJ. -->
+        ${(() => {
+          const CO = game.rpg?.consumables;
+          if (!CO) return "";
+          const usable = Array.from(actor.items ?? [])
+            .filter(i => i.type === "consumable" && (Number(i.system?.qte ?? 1) || 0) > 0 && CO.consumableUse(i));
+          if (!usable.length) return "";
+          const ok = isMyTurn(actor) && canAct(actor) && canUseSlot(actor, "recuperation");
+          return `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px">` + usable.map(i =>
+            `<button type="button" data-action="useConsumable" data-item-id="${i.id}" ${ok ? "" : "disabled"}
+               style="flex:1 1 45%;padding:4px 8px;border-radius:7px;cursor:pointer;font-size:11px;
+                      background:${ok ? "#2e8b57" : "#888"};color:#fff;border:none;opacity:${ok ? "1" : "0.5"}"
+               title="${CO.useSummary(CO.consumableUse(i))} — coûte l'action Récupération. Sur un allié au contact : cible-le d'abord (T).">
+               🧪 ${i.name} ×${Number(i.system?.qte ?? 1) || 0}
+             </button>`).join("") + `</div>`;
+        })()}
+
         <!-- Section tabs -->
         <div class="rpg-section-tabs">
           ${weaponsEquipped.length ? `
@@ -1192,6 +1210,27 @@
       } finally {
         btn.disabled = false;
       }
+    });
+
+    // ── Utiliser un consommable ──────────────────────────────────────────────
+    // Tout le circuit vit dans rules/consumables.js (déclaration ici, validation
+    // et décompte du slot côté MJ) : ce bouton n'écrit rien lui-même, donc rien
+    // qu'un joueur n'ait pas le droit d'écrire.
+    $root.on("click.rpgMenu", "[data-action='useConsumable']", async (ev) => {
+      ev.preventDefault();
+      const btn = ev.currentTarget;
+      if (btn.disabled) return;
+      const item = actor.items.get(btn.dataset.itemId);
+      if (!item) return;
+      btn.disabled = true;
+      try {
+        const res = await game.rpg.consumables.declareConsumableUse(actor, item);
+        if (res.ok) notify("info", `${item.name} — en attente du MJ.`);
+        else if (res.reason) notify("warn", res.reason);
+      } catch (e) {
+        console.error("[RPG] menu : usage de consommable", e);
+        notify("error", "Impossible d'utiliser cet objet — voir la console (F12).");
+      } finally { btn.disabled = false; }
     });
 
     // ── Déclarer Récupération (réduit la fatigue de 3, coûte 1 slot en combat) ──

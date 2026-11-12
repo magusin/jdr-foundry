@@ -104,6 +104,12 @@ export async function declareConsumableUse(actor, item, { targetToken = null } =
   // Budget : lu seulement (un joueur ne peut pas écrire les drapeaux du Combat).
   if (combatEngaged()) {
     const cb = combatantOf(actor);
+    // Hors de son tour, le budget du tour précédent est encore là et le slot
+    // peut paraître libre : sans ce garde-fou on boirait pendant le tour des
+    // autres. Le MJ garde la main (un PNJ, une situation narrative).
+    if (cb && !game.user.isGM && game.combat.combatant?.id !== cb.id) {
+      return { ok: false, reason: "Ce n'est pas ton tour." };
+    }
     if (cb && !canUseSlot(getBudget(game.combat, cb.id), SLOT)) {
       return { ok: false, reason: `Plus d'action « ${SLOT_DEFS[SLOT].label} » disponible ce tour.` };
     }

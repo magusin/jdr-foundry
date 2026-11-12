@@ -242,14 +242,14 @@ Two unrelated things in this codebase are called "résistance", and confusing th
 `computeTN` only ever read the **attacker's** `toucherPhysique`/`toucherMagique`, so nothing could make *one creature* harder to hit: a cover state written as a toucher malus on the covered character (which is what `tactical-library.js` did) only made *its own* blows harder. `system.derived.esquive` is the missing half — `+N` to the TN of every hostile attack aimed at its bearer, both livraisons, inside the `[6, 16]` clamp, and **absent from the friendly branch** (an ally doesn't dodge your heal). It is fed by all three sources, so it went through the full four-places treatment: `equipBonus.bonus.esquive` (`template.json`), `sumBonuses`, the derivation beside `toucherMagique` in `prepareDerivedData`, the inputs on `armor-sheet.hbs`/`weapon-sheet.hbs` (a shield is its obvious bearer), both sheets' key lists, `KEY_TO_BUCKET` (`combat.esquive`, so spell effects, talents, zones and the manual state editor all reach it) and every stat-label map/dropdown. Pesée weight **10**, the exact mirror of a point of toucher (−5 points of being hit ≈ −10 % damage taken), in `LINEAR_FIELDS` with a whole-set cap of 2.
 
 Three things ride on it, none needing engine code of their own:
-- **« Se défendre »** (`defaultActionData("defense")`, `VERSION` 7): a `self`, 1-turn `+2 esquive` effect, built exactly like Sprint. Duration 1 covers every enemy turn until its bearer's next turn start. +2 and not more: −10 points of being hit for an action, the price of a blow not given.
+- **« Se défendre »** (`defaultActionData("defense")`, `VERSION` 7): a `self`, 1-turn `+2 esquive` effect, built exactly like Sprint. Duration 1 covers every enemy turn until its bearer's next turn start. **It costs 1 fatigue, and that is what makes it a choice**: a weapon user can Attack *and* Defend in the same turn (two different slots), so a free guard would be permanent — measured on 800 dice fights (3 soldats, level 5), a free permanent guard cut the party's PV spent from 55 % to 40 %. At 1 fatigue, attack + guard costs 2 a turn and exhausts its user on turn 5, which brings the gain back to roughly neutral over a long fight. Giving up the attack to guard is a bad trade except on the turn of a telegraphed special.
 - **Tactical positions** (`tactical-library.js`, macro « 🛡️ Position tactique (MJ) »): cover +1/+2/+4, en contrebas −1, pris en flanc −2, angle mort −3, on the *selected and targeted* tokens. The library was exposed on `game.rpg.tactical` and used by nothing. Positions carry a `group` (`couverture`/`exposition`): `applyTactical` clears the same group first, since the labels differ and `writeStateOn`'s label replacement would otherwise let « légère » and « moyenne » stack.
 - **The monster pesée now ignores baseline actions** (`isBaselineAction`, keyed on `flags.rpg.defaultActionKey`). Every creature gets Repos/Sprint/Retirer un état/Se défendre at creation, identically, so they say nothing about it — and they skewed it: the slot simulation fills by decreasing value and Sprint (~7) displaced an élite's base attack (Grand-Mère Louve 58 → 49, Ignar 205 → 184, purely from owning the same baseline as everyone).
 
 ### Using a consumable — `rules/consumables.js`
 
 `system.use = {pv, mana, fatigue, cure, target}` on a `consumable` (generic item sheet, « 🧪 Usage »; in `SYNC_FIELDS`): formulas or numbers, `cure` a comma list of état **labels** (case-insensitive, like `findStateSlot`), `target` `self` or `ally` (contact, 1.5 m, edge to edge). The 🧪 button in the character sheet's Consommables tab is bound **before** the non-GM early return and listed in `OWNER_CTRL`. Declare → GM validates → resolve, like everything else:
-- **Declaration** (player's client) refuses when the pile is empty, when the ally is out of contact, or — in combat — when the `recuperation` slot is already used. The budget is only READ there: a player cannot write Combat flags.
+- **Declaration** (player's client, from the sheet's 🧪 button or the combat menu's consumable row) refuses when the pile is empty, when the ally is out of contact, or — in combat — when it is not the actor's turn (GM excepted) or the `recuperation` slot is already used. The budget is only READ there: a player cannot write Combat flags.
 - **Resolution** (GM's client) resolves actors by **UUID** (unlinked tokens), caps PV/mana at max, floors fatigue at 0, removes the cured états, decrements `system.qte` and **deletes the item at 0** (nothing references it by id afterwards — unlike a thrown weapon, ammo.js), and confirms the `recuperation` slot. A refused declaration costs nothing.
 - **A wound (`type: "wound"`) is never cured by an item**, nor an aura copy: « Saignement » exists as both a wound and an ordinary état, and a bandage that removed the wound would heal it for free.
 - Verified on mocks: bandage on (bleed + bleed wound + poison) removes only the ordinary bleed; a potion caps at max PV and deletes the last flask; a second validation of the same message is refused; a used `recuperation` slot blocks the declaration.
@@ -339,10 +339,11 @@ reste (PV, scores, dés de la capacité, XP) en découle.
   veut des combats **longs et tactiques**.
 - **La seconde capacité REMPLACE la première, elle ne s'y ajoute pas.** Une capacité à
   recharge 2 sort un tour sur trois *à la place* de l'attaque de base. D'où le partage
-  60 % / 200 % (moyenne ⅔ × 0,6 + ⅓ × 2 ≈ 1) : volontairement déséquilibré vers la
-  spéciale, parce qu'un gros coup qu'on voit venir se joue — on se protège, on écourte le
-  combat — là où la même menace lissée sur tous les tours n'est qu'une soustraction. Une
-  élite enlève ainsi jusqu'à 83 % des PV d'un PJ en un coup.
+  50 % / 200 % (`BASE_SHARE`/`SPECIAL_SHARE`, moyenne ⅔ × 0,5 + ⅓ × 2 = 1 exactement — il
+  valait 60/200, soit 107 %) : volontairement déséquilibré vers la spéciale, parce qu'un gros
+  coup qu'on voit venir se joue — on se protège, on écourte le combat — là où la même menace
+  lissée sur tous les tours n'est qu'une soustraction. Une élite enlève ainsi ~80 % des PV
+  d'un PJ en un coup.
 - **Les valeurs de `share` sont RÉSOLUES sur simulation, pas choisies.** Le coût visé est
   celui d'une rencontre entière (40 à 60 % des PV du groupe, 80 % pour un boss), et le
   `share` par créature en est déduit par recherche dichotomique — un modèle analytique
@@ -371,6 +372,34 @@ reste (PV, scores, dés de la capacité, XP) en découle.
   pas de son calibrage — et `rollResistances` n'écrit rien sur une plage nulle, ce qui
   préserve une valeur saisie à la main sur la fiche.
 
+**Le calibrage se vérifie sur le MOTEUR, pas sur la pesée — et l'écart était réel.** La
+pesée et le calibrage partagent les mêmes hypothèses, donc ils tombaient d'accord entre eux
+tout en décrivant un autre jeu que celui que `prepareDerivedData` + `computeTN` +
+`computeFinalDamage` font tourner. Un harnais qui instancie `RPGActor` hors Foundry (stub
+de `Actor`, bandes au milieu de plage, PJ construit sur `partyRefFor`) puis joue les combats
+aux dés a sorti quatre écarts, tous corrigés à la source :
+
+- **Le +1 par niveau des principales s'applique aux monstres aussi.** Les bandes écrivaient
+  la valeur visée telle quelle, donc chaque créature naissait avec `niveau` points de trop
+  partout : au niveau 10 le groupe touchait à 12 au lieu de 11, une élite tenait 11 tours
+  pour 7. `archetypeProfile` écrit maintenant `stats` = visée − niveau (et expose
+  `effStats`) ; `monsterProfileFromBand` ajoute le niveau, comme le moteur.
+- **`mitigateDamage` arrondit au SUPÉRIEUR** (+0,5 par coup en moyenne) : `rawForLanded()`
+  retire ce demi-point avant d'inverser, sinon tout frappait un peu trop fort (+15 % sur le
+  coup à 3 dégâts d'une piétaille). `diceForAverage` descend au d4 sous 3,25 de moyenne.
+- **La régénération d'une créature entre dans sa propre survie** : PV = `tkill` × dégâts ÷
+  (1 + `tkill` × régen %). `tkill` est donc la durée RÉELLE face au groupe complet. À 4 %/tour
+  le boss était une falaise — un PJ à terre et le groupe ne le blessait presque plus (16 à
+  49 % de victoires, ~50 tours au niveau 5) ; ramené à 2 %.
+- **Les `share` ont été re-résolus sur 250 à 1 000 combats aux dés** (groupe de 3, zéro
+  tactique) : soldat 0,14 → 0,12 (l'étalon coûtait 65 % des PV du groupe, 57 % maintenant) ;
+  boss `tkill` 12 / régen 2 % / share 0,14. Résultats publiés dans le guide §2 bis (rencontre
+  normale ≈ 50–60 % des PV, ~80 % de victoires ; boss ≈ 55–65 %, ~75 %).
+
+Les seuils de palier de la pesée ont suivi (`MONSTER_TIERS` 42 / 75 au lieu de 35 / 90 : un
+boss ne tenant plus 25 tours, il pèse ~90–105 et non ~180). Un harnais de ce genre est le
+test à refaire après tout changement de formule de combat — la pesée seule ne le verra pas.
+
 `GUIDE_PROGRESSION.md` (racine) est la version MJ de tout ça : table du groupe de référence
 niveau par niveau (PV, dégâts, mitigation visée, score d'armure à porter), tableaux des sept
 archétypes aux niveaux 1/3/5/8/12, composition de rencontre et rythme d'XP (100 XP par niveau,
@@ -388,18 +417,33 @@ rencontres). Trois règles tiennent le calibrage, et chacune a été mesurée su
 (niveaux 1/5/10 × six archétypes × six thèmes, écart ≤ ~10 % au palier nu) :
 
 - **Une résistance à la livraison (`physique`/`magique`) se paie en PV ET en régénération**
-  (`themePvFactor` + `applyThemeToBand`). Le facteur est calculé sur les deux étages réels
-  du moteur (`mitigateDamage` puis le %), pas par la règle linéaire `1 − rés/200`, qui se
-  trompait de 15 % sur un spectre blindé. La régen suit le même facteur : la survie vaut
-  `PV ÷ (dégâts reçus − régen)`, et réduire les dégâts reçus sans réduire la régen allongeait
-  le combat d'un boss spectral de 20 %.
+  (`themePvFactor` + `applyThemeToBand`), et c'est la livraison la **mieux résistée** qui
+  décide (`min(1 − phys, 1 − mag)`), pas la moyenne des deux. La moyenne — ce que fait la
+  pesée — suppose un groupe moitié armes moitié sorts ; contre un groupe d'armes, qui est la
+  référence même du calibrage, un chevalier spectral tenait 16 à 22 tours pour 8,5 visés
+  (mesuré sur le moteur). Compensée sur le pire cas, la créature ne dépasse jamais sa durée,
+  et le groupe qui apporte la bonne réponse l'abat plus vite. Conséquence d'affichage : la
+  pesée, qui moyenne, note ces créatures un cran plus bas (une élite spectrale peut lire
+  « Sérieux ») — le générateur de rencontres lit l'archétype, pas le palier. La régen suit
+  le même facteur : la survie vaut `PV ÷ (dégâts reçus − régen)`.
 - **Les résistances élémentaires s'équilibrent** (somme ≈ 0 par thème) et ne sont PAS
   compensées en PV : le groupe ne frappe pas toujours avec le bon élément, c'est la lecture du
   monstre qui doit payer, pas sa fiche.
 - **Un DOT posé est retiré des dés de la capacité qui le porte**, plafonné à 40 % de son
   budget, avec l'espérance du modèle de RAFRAÎCHISSEMENT du moteur (même id d'état sur un
-  second coup, `spells.js`) : `dot × (1 − (1 − p)^durée)`, pas `dot × durée` par coup. Les
-  malus de stats (Givre, Affaiblissement…) ne sont pas payés : la pesée les chiffre peu.
+  second coup, `spells.js`) : `dot × (1 − (1 − p)^durée)`, pas `dot × durée` par coup. Si
+  même un DOT de 1/tour dépasse ce plafond (la piétaille, dont le coup entier vaut 2 dégâts),
+  la créature ne pose aucun état et garde seulement l'élément. Les malus de stats (Givre,
+  Affaiblissement…) ne sont pas payés : la pesée les chiffre peu.
+
+**Recalibrer sans écraser le travail du MJ** — `recalibrateMonster(actor)` /
+`recalibrateAllMonsters()` (exposés sur `game.rpg.monsterThemes`). Une capacité créée par le
+calibrage porte `flags.rpg.generatedAbility` ; un recalibrage réécrit les plages et remplace
+**seulement** ces capacités-là. Le bouton ⚡ passe par ce chemin (il laissait auparavant
+l'ancienne capacité en place au motif de « doublon de nom », avec les dés de l'ancien
+archétype), et la macro « 📚 Installer la campagne » a une case « ♻️ Recalibrer » pour tous
+les monstres dont `flags.rpg.archetype` est connu. Les monstres calibrés avant l'audit
+ci-dessus gardent leurs anciennes plages tant que ce n'est pas fait.
 
 **Les dégâts d'une capacité suivent le niveau tiré par l'exemplaire** —
 `themedAbilitiesForLevels(levels, …)`. Avant, les dés étaient dimensionnés au niveau MÉDIAN de

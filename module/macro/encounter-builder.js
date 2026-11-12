@@ -41,7 +41,7 @@
         génération à ±2 niveaux. Un monstre plus haut que le groupe compte plus lourd (×1,3 par niveau).</p>`,
     buttons: [
       { action: "ok", label: "🎲 Composer", default: true, callback: (ev, btn, dlg) => {
-          const r = dlg.element;
+          const r = dlg.element ?? dlg;
           return {
             level: Math.max(1, Number(r.querySelector("[name=level]").value) || 1),
             size: Math.max(1, Number(r.querySelector("[name=size]").value) || 3),

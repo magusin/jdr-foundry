@@ -16,11 +16,10 @@ import { findStateSlot } from "../rules/status-effects.js";
 import { dropPassifOnStateLabel, passifStates } from "../rules/loadout.js";
 import { computeMonsterValue, computeMonsterBandValues } from "../rules/item-value.js";
 import {
-  ARCHETYPES, getArchetype, archetypeProfile, buildBand,
-  recommendedAbilities
+  ARCHETYPES, getArchetype, archetypeProfile, recommendedAbilities
 } from "../rules/monster-archetypes.js";
 import {
-  MONSTER_THEMES, getTheme, applyThemeToBand, themedAbilitiesForLevels, themedAbilityItemData
+  MONSTER_THEMES, getTheme, recalibrateMonster
 } from "../rules/monster-themes.js";
 import { stateTypeLabel, auraTargetLabel } from "../rules/state-builder.js";
 import { checkRange, fmtMeters } from "../utils/grid.js";
@@ -582,33 +581,17 @@ export class RPGMonsterSheetV2 extends HandlebarsApplicationMixin(DocumentSheetV
         const choice = await promptArchetype(levels, this.document);
         if (!choice) return;
 
-        const bands = foundry.utils.deepClone(sys.gen?.bands ?? {});
-        for (const lvl of levels) {
-          bands[String(lvl)] = applyThemeToBand(buildBand(lvl, choice.key), choice.theme, lvl, choice.key);
-        }
+        // Un seul chemin pour calibrer ET recalibrer (monster-themes.js) : les
+        // plages sont réécrites, et les capacités générées lors d'un calibrage
+        // précédent sont REMPLACÉES — elles restaient avant, sous prétexte de
+        // « doublon de nom », avec les dés de l'ancien archétype. Une capacité
+        // écrite à la main n'est jamais touchée.
         const theme = getTheme(choice.theme);
-        const upd = {
-          "system.gen.bands": bands,
-          // Retenus pour la prochaine ouverture de ce dialogue et pour le
-          // générateur de rencontres (rules/encounter-builder.js).
-          "flags.rpg.archetype": choice.key,
-          "flags.rpg.theme": theme.key
-        };
-        if (theme.move) upd["system.deplacement.type"] = theme.move;
-        await this.document.update(upd);
-
-        let created = 0;
-        if (choice.createAbility) {
-          const existing = new Set(Array.from(this.document.items)
-            .filter(i => i.type === "spell").map(i => String(i.name).toLowerCase()));
-          const toCreate = themedAbilitiesForLevels(levels, choice.key, choice.theme)
-            .filter(spec => !existing.has(String(spec.label).toLowerCase()))
-            .map(spec => themedAbilityItemData(spec, { img: this.document.img }));
-          if (toCreate.length) {
-            await this.document.createEmbeddedDocuments("Item", toCreate);
-            created = toCreate.length;
-          }
-        }
+        if (theme.move) await this.document.update({ "system.deplacement.type": theme.move });
+        const res = await recalibrateMonster(this.document, {
+          archKey: choice.key, themeKey: theme.key, abilities: !!choice.createAbility
+        });
+        const created = res?.created ?? 0;
 
         ui.notifications?.info?.(
           `${getArchetype(choice.key).label}${theme.key !== "aucun" ? ` (${theme.label})` : ""} : ${levels.length} niveau(x) calibré(s)` +
