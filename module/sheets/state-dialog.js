@@ -48,7 +48,6 @@ export const MOD_LABELS = {
   toucherMagique: "Toucher magique",
   esquive: "Esquive",
   initiativeMod: "Initiative",
-  fatigueMax: "Fatigue max",
   podsMax: "Pods max",
   retraitMod: "Seuil de retrait d'état"
 };
