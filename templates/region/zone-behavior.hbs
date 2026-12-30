@@ -19,6 +19,12 @@
   </div>
 
   <div class="form-group">
+    <label style="font-weight:700">Agit aussi à chaque tour</label>
+    <input type="checkbox" name="system.everyTurn" {{#if system.everyTurn}}checked{{/if}} />
+    <span style="font-size:11px;opacity:.7">En combat, touche de nouveau au début du tour de chaque créature qui se tient encore dedans (nuage toxique, brasier...). Décoche aussi « une seule fois par cible », sinon rien ne se répète.</span>
+  </div>
+
+  <div class="form-group">
     <label style="font-weight:700">Au sol uniquement</label>
     <input type="checkbox" name="system.groundOnly" {{#if system.groundOnly}}checked{{/if}} />
     <span style="font-size:11px;opacity:.7">Coché (recommandé pour un piège) : ignoré par un acteur volant ou éthéré (vol, lévitation...), qui passe au-dessus sans le déclencher ni en subir le ralentissement. Décoche pour un nuage toxique ou une zone de sort censée toucher tout le monde.</span>

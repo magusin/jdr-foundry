@@ -54,11 +54,12 @@ import {
   registerZoneEffectBehavior, registerZoneEffectSheet,
   getZoneEffectsAt, triggerZoneEffectsForToken,
   declareZonePerceptionCheck, revealZoneToActor,
-  declareZoneDisarmCheck, disarmZone
+  declareZoneDisarmCheck, disarmZone, tickZonesForToken
 } from "./rules/zone-effects.js";
 import { MOVEMENT_TYPES, getActiveMovementTypes, isImmuneToTerrain, getEffectiveSpeedMult, getMovementTypeLabel } from "./rules/movement-types.js";
-import { showSpellRange, showSpellRangeFromItem, clearSpellRange } from "./rules/spell-range.js";
-import { pickZoneTargets, tokensInZone, pickCanvasPoint, matchesZoneTargets, ZONE_TARGETS } from "./rules/spell-zone.js";
+import { showSpellRange, showSpellRangeFromItem, clearSpellRange, installZoneBroadcast } from "./rules/spell-range.js";
+import { expireSpellZones, clearCombatZones, bindZoneRemoveButtons } from "./rules/spell-persist.js";
+import { pickZoneTargets, tokensInZone, pickCanvasPoint, matchesZoneTargets, ZONE_TARGETS, zoneSpec, zoneText, spellAims } from "./rules/spell-zone.js";
 import { installGlobalErrorHandler } from "./utils/error-handler.js";
 import { checkIngredients, computeForgeChance, declareCraft, resolveCraft, getInventoryQty } from "./rules/forge.js";
 import { bindForgeChatButtons } from "./rules/forge-resolve.js";
@@ -79,6 +80,7 @@ import * as Loadout from "./rules/loadout.js";
 import * as ItemValue from "./rules/item-value.js";
 import { syncDefeatedFlag, checkCombatEndCondition, markFled, isFled, isOutOfFight, findCombatantFor } from "./rules/combat-state.js";
 import { hasRolledAgonieCheck, bindAgonieChatButtons, declareAgonieCheck } from "./rules/agonie-resolve.js";
+import { levelGain, registerProgressionSettings } from "./rules/progression.js";
 import * as Skills from "./rules/skills.js";
 import { declareSkillCheck, bindSkillCheckChatButtons, DIFFICULTY_TIERS } from "./rules/skill-check.js";
 import * as StateBuilder from "./rules/state-builder.js";
@@ -99,6 +101,8 @@ function xpPalierForLevel(level) {
 // ---------------------------
 // Level up automatique : +1 Force/Int/Dex/Acu/End par niveau gagné
 // ---------------------------
+// Le total réel est de +2 par niveau : +1 écrit ici, +1 rendu par le niveau
+// lui-même (actor.js). Les PV et le mana, eux, viennent de rules/progression.js.
 async function applyLevelUps(actor) {
   let niveau = Math.max(1, Number(actor.system?.niveau ?? 1) || 1);
   const xpVal = Number(actor.system?.xp?.valeur ?? 0) || 0;
@@ -117,6 +121,8 @@ async function applyLevelUps(actor) {
 
   if (levelsGained === 0) return;
 
+  const niveauAvant = niveau - levelsGained;
+  const gain = levelGain(niveauAvant, niveau);
   const p = actor.system?.principales ?? {};
   const updates = {
     "system.niveau":    niveau,
@@ -125,7 +131,11 @@ async function applyLevelUps(actor) {
     "system.principales.intelligence": Number(p.intelligence ?? 0) + levelsGained,
     "system.principales.dexterite":    Number(p.dexterite ?? 0)    + levelsGained,
     "system.principales.acuite":       Number(p.acuite ?? 0)       + levelsGained,
-    "system.principales.endurance":    Number(p.endurance ?? 0)    + levelsGained
+    "system.principales.endurance":    Number(p.endurance ?? 0)    + levelsGained,
+    // Le maximum monte tout seul (actor.js) : sans relever aussi la valeur
+    // courante, monter de niveau donnerait l'air de s'être fait blesser.
+    "system.ressources.pv.valeur":   Number(actor.system?.ressources?.pv?.valeur ?? 0)   + gain.pv,
+    "system.ressources.mana.valeur": Number(actor.system?.ressources?.mana?.valeur ?? 0) + gain.mana
   };
 
   await actor.update(updates, { rpgLevelSync: true });
@@ -135,7 +145,9 @@ async function applyLevelUps(actor) {
     content:
       `🎉 <b>${actor.name}</b> passe ${levelsGained > 1 ? `${levelsGained} niveaux` : "niveau"} ` +
       `! Niveau <b>${niveau}</b>.<br>` +
-      `+${levelsGained} en Force, Intelligence, Dextérité, Acuité, Endurance.`
+      `+${levelsGained * 2} en Force, Intelligence, Dextérité, Acuité et Endurance`
+      + (gain.pv ? `, +${gain.pv} PV max` : "")
+      + (gain.mana ? `, +${gain.mana} mana max` : "") + "."
   });
 
   appendToCampaignJournal(
@@ -586,6 +598,8 @@ Hooks.once("ready", () => {
     default: 3, requiresReload: false
   });
 
+  registerProgressionSettings();
+
   game.settings.register("rpg", "peseeNiveauGroupe", {
     name: "Pesée — niveau du groupe",
     hint: "Niveau des personnages joueurs pris comme référence par la pesée des objets et des sorts. Il fixe la mitigation du groupe (donc ce qu'une arme lui inflige vraiment) et la caractéristique de référence du scaling de dégâts (4 au niveau 1, +2 par niveau). Purement indicatif : n'affecte aucune règle. Monte-le quand ta table monte, sinon un objet de milieu de campagne reste jugé contre des débutants.",
@@ -770,7 +784,7 @@ Hooks.once("ready", () => {
   // Ciblage d'une zone par un point cliqué (rules/spell-zone.js) : declareSpell
   // s'en sert tout seul quand un sort à rayon part sans cible désignée, mais
   // une macro doit pouvoir l'appeler — elles ne peuvent pas importer.
-  game.rpg.spellZone = { pickZoneTargets, tokensInZone, pickCanvasPoint, matchesZoneTargets, ZONE_TARGETS };
+  game.rpg.spellZone = { pickZoneTargets, tokensInZone, pickCanvasPoint, matchesZoneTargets, ZONE_TARGETS, zoneSpec, zoneText, spellAims };
   // Rendre getTerrainAt accessible globalement pour les macros
   globalThis.getTerrainAt = _terrainModule.getTerrainAt;
 
@@ -923,10 +937,14 @@ Hooks.once("ready", () => {
     setIfUndef("xp.palier", palier);
     if (system.xp.palier !== palier) { system.xp.palier = palier; any = true; }
 
-    // ✅ Stats de base = 0
-    setIfUndef("principales", { force: 0, intelligence: 0, dexterite: 0, acuite: 0, endurance: 0 });
+    // ✅ Stats de base : 4 pour un personnage, soit 5 au niveau 1 (le niveau en
+    //    rend 1) — exactement le personnage contre lequel les monstres et la
+    //    pesée sont calibrés (partyRefFor). À zéro, il naissait sous la
+    //    référence dans les cinq caractéristiques. Un monstre reste à 0 : ses
+    //    stats viennent de ses plages de génération.
+    const statDepart = type === "character" ? 4 : 0;
     for (const k of ["force", "intelligence", "dexterite", "acuite", "endurance"]) {
-      setIfUndef(`principales.${k}`, 0);
+      setIfUndef(`principales.${k}`, statDepart);
     }
 
     // ✅ Défenses base = 0
@@ -1046,6 +1064,7 @@ Hooks.once("ready", () => {
     rpgSyncCoreDiagonals();
 
     // ✅ Indicateur d'allonge (zone de menace) au survol d'un token
+    try { installZoneBroadcast(); } catch (e) { console.warn("[RPG] zones de sort :", e); }
     try { installRangeOverlay(); } catch (e) { console.warn("[RPG] affichage des portées:", e); }
 
     // ✅ Blocage du déplacement au glisser : le token bute sur sa réserve
@@ -1477,6 +1496,7 @@ Hooks.once("ready", () => {
       // (verdicts en attente de validation MJ, PV des ennemis).
       try { applyChatVisibility(html); } catch (e) { }
       try { RPG_SPELLS.bindSpellChatButtons(html, message); } catch (e) { }
+      try { bindZoneRemoveButtons(html); } catch (e) { }
       try { bindAttackChatButtons(html, message); } catch (e) { }
       try { bindActionChatButtons(html, message); } catch (e) { }
       try { bindForgeChatButtons(html, message); } catch (e) { }
@@ -2189,7 +2209,12 @@ Hooks.once("ready", () => {
     });
 
     Hooks.on("updateToken", async (tokenDoc, changes, options) => {
-      if (!("x" in changes || "y" in changes)) return;
+      if (!("x" in changes || "y" in changes)) {
+        // Changer de camp, grandir ou se cacher change aussi qui est dans
+        // quelle aura, sans qu'aucun token n'ait bougé.
+        if (["disposition", "hidden", "width", "height"].some(k => k in changes)) requestAuraRefresh(50);
+        return;
+      }
 
       // Pousse la position dans l'override aura
       const x = ("x" in changes) ? changes.x : tokenDoc.x;
@@ -2212,7 +2237,7 @@ Hooks.once("ready", () => {
           if (scene && dims) {
             const outOfBounds = x < 0 || y < 0 || x > dims.width || y > dims.height;
             if (outOfBounds) {
-              const combatant = game.combat.combatants.find(c => c.actorId === tokenDoc.actor?.id);
+              const combatant = findCombatantFor(tokenDoc.actor, { tokenId: tokenDoc.id });
               if (combatant && !combatant.getFlag("rpg", "fled") && !combatant.getFlag("core", "defeated")) {
                 await markFled(game.combat, combatant.id, "sorti de la carte");
               }
@@ -2226,6 +2251,31 @@ Hooks.once("ready", () => {
 
     // (Optionnel) si tu veux aussi quand on drop un token / téléport
     Hooks.on("createToken", () => requestAuraRefresh(200));
+
+    // L'émetteur qui quitte la carte emporte son aura. Et le token retiré, s'il
+    // est LIÉ, laisserait sinon sur la fiche des effets reçus « tant qu'il
+    // reste à portée » — donc pour toujours, plus aucun passage ne le voyant.
+    Hooks.on("deleteToken", async (tokenDoc) => {
+      requestAuraRefresh(100);
+      if (!isPrimaryGM() || !tokenDoc?.actorLink) return;
+      try {
+        const a = tokenDoc.actor;
+        const cur = Array.isArray(a?.system?.etatsActifs) ? a.system.etatsActifs : [];
+        if (cur.some(s => s?.type === "auraApplied")) {
+          await a.update({ "system.etatsActifs": cur.filter(s => s?.type !== "auraApplied") }, { rpgAura: true });
+        }
+      } catch (e) { console.warn("[RPG] nettoyage d'aura :", e); }
+    });
+
+    // Poser, modifier ou retirer un état d'aura — depuis n'importe quelle
+    // surface — et mettre un porteur K.O. ou le relever.
+    Hooks.on("updateActor", (actor, changed, options) => {
+      if (options?.rpgAura) return;
+      const etats = changed?.system?.etatsActifs !== undefined;
+      const pv = changed?.system?.ressources?.pv?.valeur !== undefined
+        && Loadout.effectiveStates(actor).some(s => s?.isAura);
+      if (etats || pv) requestAuraRefresh(100);
+    });
 
     // First refresh
     requestAuraRefresh(500);
@@ -2362,14 +2412,22 @@ Hooks.once("ready", () => {
 
     // ✅ UNIQUE tick: cooldowns + états (-1) + suppression à 0 + recompute
     // Reset du budget d'actions au début du tour
-    if (game.user.isGM) {
-      const combatant = combat.combatants.find(c => c.actorId === actor.id);
-      if (combatant) {
-        await resetBudget(combat, combatant.id).catch(e => console.warn("[RPG] resetBudget:", e));
-      }
-    }
+    // Sur LE combattant dont c'est le tour, jamais sur une recherche par
+    // acteur : trois gobelins posés depuis le même prototype partagent leur
+    // actorId, et chercher par lui rendait toujours le premier — les deux
+    // autres ne récupéraient plus jamais leurs actions après leur premier tour.
+    await resetBudget(combat, combatant.id).catch(e => console.warn("[RPG] resetBudget:", e));
 
     await onTurnStartForActor(actor, { combat });
+
+    // Zones restées au sol : celles qui s'achèvent d'abord, pour qu'aucune ne
+    // frappe une fois de trop, puis celles où cette créature se tient. APRÈS le
+    // décompte des états, sinon l'état d'un tour qu'elles posent s'éteindrait
+    // dans la seconde.
+    try {
+      await expireSpellZones(combat);
+      await tickZonesForToken(combatant.token);
+    } catch (e) { console.warn("[RPG] zones persistantes :", e); }
 
     // ✅ refresh auras après tick (si aura source expire, auraApplied disparaît)
     await RPG_AURAS?.refreshAuras?.();
@@ -2625,11 +2683,11 @@ Hooks.once("ready", () => {
     if (game.combat) await checkCombatEndCondition(game.combat);
 
     if (Number(newPv) > 0) {
-      _downLogged.delete(actor.id); // remonté au-dessus de 0 -> peut re-logger une future chute
+      _downLogged.delete(actor.uuid); // remonté au-dessus de 0 -> peut re-logger une future chute
       return;
     }
-    if (_downLogged.has(actor.id)) return; // déjà loggé, évite le spam
-    _downLogged.add(actor.id);
+    if (_downLogged.has(actor.uuid)) return; // déjà loggé, évite le spam
+    _downLogged.add(actor.uuid);
 
     const label = actor.type === "character" ? "tombe inconscient" : "est vaincu";
     appendToCampaignJournal(`<b>${actor.name}</b> ${label} (PV à 0).`).catch(() => {});
@@ -2664,6 +2722,7 @@ Hooks.once("ready", () => {
   // ---------------------------
   Hooks.on("deleteCombat", async (combat) => {
     if (!isPrimaryGM()) return;  // un seul MJ, voir utils/primary-gm.js
+    try { await clearCombatZones(combat); } catch (e) { console.warn("[RPG] zones de fin de combat :", e); }
     try {
       await resolveEndOfCombat(combat);
     } catch (e) {

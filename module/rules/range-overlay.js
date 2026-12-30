@@ -19,6 +19,7 @@
 import { getMeleeReach, areOpposedDisp } from "./movement-tracker.js";
 import { RPG_AURA_RENDER } from "./aura-render.js";
 import { checkRange } from "../utils/grid.js";
+import { auraMatchesTarget, auraReaches } from "./aura-target.js";
 import { BASE_VITESSE } from "./base-speed.js";
 
 let _gfx = null;         // calque de l'affichage éphémère (survol)
@@ -556,8 +557,8 @@ export function updateDragThreatIndicator(draggedToken) {
 
   // ── Auras : entrée dans le rayon d'une aura, alliée OU ennemie ───────────
   // Contrairement à l'allonge ci-dessus, une aura affecte quiconque entre
-  // dans son rayon indépendamment du camp (soin de zone allié comme brûlure
-  // ennemie) — pas de filtre de disposition ici. Cercle + étiquette sous le
+  // le camp qu'elle vise : même filtre et même mesure que le calcul (auras.js).
+  // Cercle + étiquette sous le
   // token, dans la couleur propre de l'aura (jamais le rouge "danger" de
   // l'allonge, réservé aux ennemis).
   const enteredAuras = [];
@@ -565,10 +566,8 @@ export function updateDragThreatIndicator(draggedToken) {
     for (const other of canvas.tokens?.placeables ?? []) {
       if (other === draggedToken || !other.actor) continue;
       for (const aura of RPG_AURA_RENDER.aurasOnToken(other)) {
-        const maxPx = metersToPixels(aura.max);
-        if (!(maxPx > 0)) continue;
-        const dist = Math.hypot(cx - other.center.x, cy - other.center.y);
-        if (dist <= maxPx + 1 && !enteredAuras.some(a => a.label === aura.label)) {
+        if (!auraMatchesTarget(aura.target, other.document.disposition, draggedToken.document.disposition)) continue;
+        if (auraReaches(other, draggedToken, aura, { target: { x: cx, y: cy } }) && !enteredAuras.some(a => a.label === aura.label)) {
           enteredAuras.push(aura);
         }
       }

@@ -135,7 +135,7 @@
         </div>
 
         <div>
-          <label title="Nombre de tokens que le lanceur doit avoir visés. 0 = pas de minimum (sort sur soi).">Nb de cibles — min</label>
+          <label title="Nombre de tokens que le lanceur doit avoir visés. 0 = pas de minimum (sort sur soi). Sans objet pour une zone : elle touche tout ce qu'elle couvre.">Nb de cibles — min</label>
           {{#if canEdit}}<input type="number" name="system.targetCount.min" value="{{system.targetCount.min}}" min="0" style="width:100%"/>
           {{else}}<div><b>{{system.targetCount.min}}</b></div>{{/if}}
         </div>
@@ -146,22 +146,41 @@
           {{else}}<div><b>{{system.targetCount.max}}</b></div>{{/if}}
         </div>
 
-        <div>
-          <label title="Rayon de la ZONE touchée, à ne pas confondre avec la portée ci-dessus : la portée dit jusqu'où le lanceur peut viser, le rayon dit ce que le sort couvre une fois lancé. Au-delà, la déclaration est refusée — deux cibles séparées de plus de deux fois ce rayon ne peuvent pas tenir dans le même cercle. 0 = le sort n'est pas une zone (aucune vérification).">Rayon de zone (m)</label>
-          {{#if canEdit}}<input type="number" name="system.zoneRadius" value="{{system.zoneRadius}}" min="0" step="0.5" style="width:100%"/>
-          {{else}}<div><b>{{system.zoneRadius}}</b></div>{{/if}}
-        </div>
-
-        <div>
-          <label title="Qui la zone touche, d'après la DISPOSITION des tokens (amical / hostile), jamais le type d'acteur. « Ennemis seulement » ne retient que les tokens opposés au lanceur — un token neutre n'est ni allié ni ennemi et n'est attrapé que par « Tout le monde ». Le filtre s'applique aussi bien au ciblage automatique qu'aux cibles cochées à la main.">Zone — qui est touché</label>
-          {{#if canEdit}}
-          <select name="system.zoneTargets" style="width:100%">
-            {{#each zoneTargetChoices as |c|}}
-              <option value="{{c.key}}" {{#if c.selected}}selected{{/if}}>{{c.label}}</option>
-            {{/each}}
-          </select>
-          {{else}}<div><b>{{zoneTargetsLabel}}</b></div>{{/if}}
-        </div>
+        {{#if canEdit}}
+        <fieldset style="grid-column:1/-1;border:1px solid var(--line, rgba(128,128,128,.35));border-radius:8px;padding:8px">
+          <legend>⭕ Zone — rayon 0 : le sort n'est pas une zone</legend>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
+            <div>
+              <label title="Tout ce qui se trouve dans ce rayon est touché. Au lancement, le joueur clique le centre de la zone sur la carte ; la portée ci-dessus dit jusqu'où il peut la poser. Portée max 0 : la zone éclate autour du lanceur.">Rayon (m)</label>
+              <input type="number" name="system.zoneRadius" value="{{system.zoneRadius}}" min="0" step="0.5" style="width:100%"/>
+            </div>
+            <div>
+              <label title="D'après la disposition des tokens (amical / hostile). Un token neutre n'est attrapé que par « Tout le monde ».">Qui est touché</label>
+              <select name="system.zoneTargets" style="width:100%">
+                {{#each zoneTargetChoices as |c|}}<option value="{{c.key}}" {{#if c.selected}}selected{{/if}}>{{c.label}}</option>{{/each}}
+              </select>
+            </div>
+            <div>
+              <label title="Le lanceur subit-il ou reçoit-il son propre sort s'il se tient dedans ?">Le lanceur aussi</label>
+              <select name="system.zoneSelf" style="width:100%">
+                {{#each zoneSelfChoices as |c|}}<option value="{{c.key}}" {{#if c.selected}}selected{{/if}}>{{c.label}}</option>{{/each}}
+              </select>
+            </div>
+            <div>
+              <label title="0 = aucune limite, toutes les créatures de la zone sont touchées. Sinon, les plus proches du centre d'abord.">Créatures max</label>
+              <input type="number" name="system.zoneCap" value="{{system.zoneCap}}" min="0" step="1" style="width:100%"/>
+            </div>
+            <div>
+              <label title="0 = instantané. Sinon la zone est posée sur la carte et y reste ce nombre de tours : elle touche qui y entre, et qui y commence son tour.">Reste au sol (tours)</label>
+              <input type="number" name="system.zoneTurns" value="{{system.zoneTurns}}" min="0" step="1" style="width:100%"/>
+            </div>
+            <div>
+              <label title="Seulement pour une zone qui reste au sol. 1 = aucun ralentissement, 0.5 = on y avance deux fois moins vite.">Vitesse dedans (×)</label>
+              <input type="number" name="system.zoneSlow" value="{{system.zoneSlow}}" min="0.1" max="1" step="0.1" style="width:100%"/>
+            </div>
+          </div>
+        </fieldset>
+        {{/if}}
         {{/unless}}
 
         <div>

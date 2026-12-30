@@ -2,7 +2,7 @@
 //
 // Qui une aura vise — et, ce qui en découle, ce que son PORTEUR subit.
 //
-// Vit dans son propre module sans aucune dépendance, comme effect-tick.js et
+// Vit dans son propre module (il ne dépend que de utils/grid.js), comme effect-tick.js et
 // pour la même raison : trois mondes qui ne peuvent pas s'importer l'un
 // l'autre en ont besoin (auras.js pour construire la copie, turn-effects.js
 // pour le dégât par tour, status-effects.js pour les mods de stats). Une
@@ -33,6 +33,10 @@
 // attaques). L'archétype « Fournaise » — je brûle ce qui m'entoure ET je
 // résiste au feu — s'écrit en un seul effet, et le couper lui retirerait la
 // moitié utile. Le porteur ne subit plus ce qui blesse ; il garde ce qui aide.
+
+import {
+  tokenHalfSizeMeters, pointToTokenMeters, circleTouches, gridDistanceMeters, gridSizePx
+} from "../utils/grid.js";
 
 /**
  * L'aura porte-t-elle quelque chose de NUISIBLE ?
@@ -76,4 +80,37 @@ export function auraTargetOf(auraState) {
 export function auraAffectsBearer(state) {
   if (!state?.isAura) return true;
   return auraTargetOf(state) !== "enemies";
+}
+
+/**
+ * Cette créature est-elle du camp que l'aura vise ? Comparaison des
+ * DISPOSITIONS de token, jamais des types d'acteur.
+ */
+export function auraMatchesTarget(target, sourceDisp, targetDisp) {
+  const s = Number(sourceDisp) || 0, t = Number(targetDisp) || 0;
+  if (target === "allies") return s === t && s !== 0;
+  if (target === "enemies") return s * t === -1;   // Amical ↔ Hostile
+  return true;
+}
+
+/**
+ * Rayon réel de l'aura autour du CENTRE du porteur : une grande créature
+ * rayonne au-delà de son propre socle.
+ */
+export function auraRadiusMeters(sourceToken, max) {
+  const { hw, hh } = tokenHalfSizeMeters(sourceToken);
+  return (Number(max) || 0) + Math.max(0, Math.max(hw, hh) - gridDistanceMeters() / 2);
+}
+
+/**
+ * L'aura atteint-elle ce token ? Même règle que les zones de sort : le cercle
+ * dessiné mord sur son carré. `min` écarte ceux dont le centre est trop près.
+ */
+export function auraReaches(sourceToken, targetToken, { min = 0, max = 0 }, centers = {}) {
+  const from = centers.source ?? sourceToken.center;
+  const to = centers.target ?? targetToken.center;
+  if (!circleTouches(pointToTokenMeters(from, targetToken, to), auraRadiusMeters(sourceToken, max))) return false;
+  if (!(min > 0)) return true;
+  const perPx = gridDistanceMeters() / gridSizePx();
+  return Math.hypot(from.x - to.x, from.y - to.y) * perPx >= min - 0.05;
 }

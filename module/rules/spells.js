@@ -1,6 +1,7 @@
 // systems/rpg/module/rules/spells.js
 import { checkRange, fmtMeters, rangeDistanceMeters } from "../utils/grid.js";
-import { pickZoneTargets, matchesZoneTargets, zoneTargetsLabel } from "./spell-zone.js";
+import { pickZoneTargets, zoneSpec, zoneText, spellAims } from "./spell-zone.js";
+import { placeSpellZone } from "./spell-persist.js";
 import { applyResistances } from "./resistances.js";
 import { resistanceFor, fxResistTextParts, fxResistanceRows, damageTypeLabel } from "./damage-types.js";
 import { computeTN } from "./combat.js";
@@ -441,7 +442,10 @@ function labelBuffDebuff(mods) {
 
 function getActorToken(actor) {
   // prefer controlled token, else first active token
-  return canvas?.tokens?.controlled?.find(t => t.actor?.id === actor.id)
+  // Le token de l'acteur synthétique d'abord : des créatures posées depuis le
+  // même prototype partagent leur id, et le sort partait d'une autre.
+  return actor?.token?.object
+    ?? canvas?.tokens?.controlled?.find(t => t.actor?.uuid === actor.uuid)
     ?? actor.getActiveTokens?.()[0]
     ?? null;
 }
@@ -467,6 +471,10 @@ async function ensureSpellDefaults(item) {
   // Rayon de zone : 0 = pas une zone (tout l'arsenal écrit avant ce champ).
   if (sys.zoneRadius === undefined) patch["system.zoneRadius"] = 0;
   if (sys.zoneTargets === undefined) patch["system.zoneTargets"] = "tous";
+  if (sys.zoneSelf === undefined) patch["system.zoneSelf"] = "auto";
+  for (const [k, v] of [["zoneCap", 0], ["zoneTurns", 0], ["zoneSlow", 1]]) {
+    if (sys[k] === undefined) patch[`system.${k}`] = v;
+  }
 
   // targetCount
   if (!sys.targetCount || typeof sys.targetCount !== "object") patch["system.targetCount"] = { min: 1, max: 1 };
@@ -956,6 +964,62 @@ function normalizeState(st, forcedId = null) {
   return out;
 }
 
+/**
+ * L'état qu'un effet de sort pose, figé sur les stats du LANCEUR — c'est sa
+ * puissance qui décide de ce que son sort accorde, jamais celle de la cible.
+ *
+ * Un seul constructeur pour la résolution directe et pour une zone qui reste au
+ * sol (spell-persist.js) : le brasier doit poser exactement la brûlure que
+ * l'explosion pose.
+ */
+export function stateFromFx(actor, item, fx, id) {
+  const mods = buildModsFromFxMods(fx.mods, getEffP(actor));
+  // tick.mode dit la nature, la quantité est positive ; le moteur de tour lit
+  // un perTick négatif comme un soin.
+  const perTick = tickPerTick(fx, getEffP(actor));
+  const permanent = !!fx.permanent;
+  const duration = permanent ? 0 : Math.max(1, n(fx.duration, 1));
+  const label = String(fx.label ?? item.name);
+  const state = {
+    id, label, type: "spellEffect",
+    tag: String(fx.tag ?? "").trim() || null,
+    effectKey: String(fx.effectKey ?? "").trim() || null,
+    isAura: !!fx.isAura, permanent, duration, remaining: duration,
+    dot: {
+      flat: perTick, perTick,
+      // `damage.dice` : ancien bloc par effet, encore présent sur de vieux sorts.
+      formula: String(fx.tick?.dice ?? fx.damage?.dice ?? "").trim(),
+      fatiguePerTick: n(fx.fatigueDot, 0),
+      // Décide de la résistance opposée quand l'effet ne nomme pas d'élément.
+      livraison: String(fx.tick?.livraison ?? "").trim() || null
+    },
+    mods: { ...mods, ...(fx.movementTypeGrant ? { movementTypeGrant: fx.movementTypeGrant } : {}) },
+    removeBaseTN: n(fx.removeBaseTN, 0) || null,
+    // Résistances aux ÉTATS : une liste, chaque ligne combine ses filtres
+    // librement (resistances.js). fxResistanceRows lit aussi les anciens champs.
+    resistances: fxResistanceRows(fx).map(r => ({
+      tag: String(r.tag ?? "").trim() || null,
+      effectKey: String(r.effectKey ?? "").trim(),
+      durationReduction: n(r.durationReduction, 0),
+      dotReductionPct: n(r.dotReductionPct, 0),
+      immune: !!r.immune
+    })),
+    // Résistance aux DÉGÂTS : objet séparé, type visé séparé, lecteur séparé
+    // (actor.js → computeFinalDamage). Protéger du feu ne raccourcit pas les brûlures.
+    resistanceDamage: {
+      tag: String(fx.resistDamageTag ?? "").trim() || null,
+      pct: n(fx.resistDamagePct, 0)
+    },
+    // Bonus accordé aux attaques du porteur, état posé compris (attack-bonus.js).
+    attackBonus: normalizeAttackBonus(attackBonusFromFx(fx))
+  };
+  if (state.isAura) state.aura = {
+    min: n(fx.auraMin, 0), max: n(fx.auraMax, 3),
+    key: label, target: String(fx.auraTarget ?? "allies")
+  };
+  return state;
+}
+
 async function upsertState(actor, state) {
   const adjusted = applyResistances(actor, state);
 
@@ -994,47 +1058,6 @@ async function upsertState(actor, state) {
  *
  * Compatible PJ + monstre (tous sont Actor)
  */
-/**
- * Les cibles visées tiennent-elles dans un cercle de `radius` mètres ?
- *
- * `system.range.max` dit jusqu'où le lanceur peut VISER, `system.zoneRadius`
- * dit ce que le sort COUVRE une fois lancé — et rien ne reliait les deux :
- * un piège de ronces « rayon 5 m, portée 30 m » laissait cibler six créatures
- * dispersées sur toute la carte, parce que la seule vérification existante
- * était lanceur → chaque cible. Le rayon n'était une règle que dans la tête
- * du MJ.
- *
- * Le test porte sur le DIAMÈTRE du groupe (distance maximale entre deux
- * cibles ≤ 2 × rayon), pas sur le plus petit cercle qui les contient. C'est
- * volontairement PERMISSIF : par le théorème de Jung, un ensemble de diamètre
- * d tient dans un cercle de rayon d/√3 ≈ 0,58 d, donc certaines configurations
- * acceptées ici ne tiendraient pas tout à fait dans le cercle. Refuser un
- * lancement légitime coûte bien plus cher à la table qu'en laisser passer un
- * limite — et le MJ garde le dernier mot cible par cible au moment de
- * valider. Un rayon nul (le défaut, et tout l'arsenal existant) ne teste rien.
- *
- * La mesure est celle de tout le reste du système : bord à bord, en mètres
- * (`rangeDistanceMeters`), donc deux grosses créatures comptent comme proches
- * dès que leurs corps le sont.
- */
-export function checkZoneSpread(tokens, radius) {
-  const r = Math.max(0, Number(radius) || 0);
-  const list = (tokens ?? []).filter(Boolean);
-  if (r <= 0 || list.length < 2) return { ok: true, dist: 0, maxSpread: 2 * r };
-
-  const maxSpread = 2 * r;
-  let worst = null;
-  for (let i = 0; i < list.length; i++) {
-    for (let j = i + 1; j < list.length; j++) {
-      const d = rangeDistanceMeters(list[i], list[j]);
-      if (!Number.isFinite(d)) continue;
-      if (!worst || d > worst.dist) worst = { a: list[i], b: list[j], dist: d };
-    }
-  }
-  if (worst && worst.dist > maxSpread) return { ok: false, ...worst, maxSpread };
-  return { ok: true, dist: worst?.dist ?? 0, maxSpread };
-}
-
 export async function declareSpell(actor, item, { casterToken = null, targetToken = null, actionId = null } = {}) {
   if (!actor || !item) return { ok: false, reason: "Missing actor/item" };
   if (item.type !== "spell") return { ok: false, reason: "Not a spell" };
@@ -1058,25 +1081,27 @@ export async function declareSpell(actor, item, { casterToken = null, targetToke
   // acteur filtré d'un seul côté décalait toutes les paires suivantes (la
   // cible n°2 recevait le seuil/les résistances de la n°3). On filtre donc
   // les paires, jamais une des deux listes isolément.
-  // ── Zone : viser un point plutôt que cocher chaque token ──────────────
-  // Uniquement quand le joueur n'a désigné personne : une sélection faite à
-  // la main est un choix, elle n'est jamais écrasée. Une annulation abandonne
-  // la déclaration — poser la zone ailleurs « par défaut » serait pire que ne
-  // rien faire. Rien n'est court-circuité ensuite : les cibles trouvées
-  // repassent par le chemin normal (un seuil chacune, le MJ coche qui touche).
-  const zoneRadiusDecl = n(sys.zoneRadius, 0);
-  if (zoneRadiusDecl > 0 && !targetToken && casterT && game.user.targets.size === 0) {
-    const picked = await pickZoneTargets(casterT, item, { casterToken: casterT });
-    if (picked?.cancelled) return { ok: false, reason: "Zone annulée" };
-    if (picked?.ok && picked.dropped > 0) {
-      ui.notifications?.warn?.(
-        `${picked.tokens.length} cible(s) retenue(s) — ${picked.dropped} de plus dans le rayon, ` +
-        `au-delà du maximum du sort.`
-      );
+  //
+  // ── Zone : on vise un POINT, le sort touche tout ce qui est dedans ─────
+  // Les tokens désignés d'avance sont ignorés : c'était soit un reste de la
+  // dernière attaque, soit une sélection à la main qui oubliait quelqu'un.
+  // Sans token de lanceur sur la carte, rien à mesurer : les cibles désignées
+  // servent, comme pour un sort ordinaire.
+  const zone = casterT ? zoneSpec(item) : null;
+  let picked = null;
+  if (zone) {
+    picked = await pickZoneTargets(casterT, item, {
+      center: targetToken ? { x: targetToken.center.x, y: targetToken.center.y } : null
+    });
+    if (!picked.ok) return { ok: false, reason: picked.cancelled ? "Zone annulée" : picked.reason };
+    if (picked.dropped > 0) {
+      ui.notifications?.warn?.(`${picked.dropped} créature(s) de plus dans la zone, au-delà de la limite du sort.`);
     }
   }
+  const hiddenUuids = new Set((picked?.hiddenTokens ?? []).map(t => t.document?.uuid));
 
-  const targetPairs = (targetToken ? [targetToken] : Array.from(game.user.targets))
+  const targetPairs = (picked ? [...picked.tokens, ...picked.hiddenTokens]
+                    : targetToken ? [targetToken] : Array.from(game.user.targets))
     .map(t => ({ token: t, actor: t?.actor ?? null }))
     .filter(p => p.actor);
   const targetTokens = targetPairs.map(p => p.token);
@@ -1084,7 +1109,7 @@ export async function declareSpell(actor, item, { casterToken = null, targetToke
   const targetActor  = targetActors[0] ?? null; // rétrocompat (effets self/caster n'en ont pas besoin)
 
   // ── Validation nombre de cibles ───────────────────────────────────────
-  const tcMin = n(sys.targetCount?.min, 1);
+  const tcMin = spellAims(item) ? n(sys.targetCount?.min, 1) : 0;
   const tcMax = n(sys.targetCount?.max, 1);
   const tcCount = targetTokens.length;
 
@@ -1092,7 +1117,7 @@ export async function declareSpell(actor, item, { casterToken = null, targetToke
   // (outil Ciblage ✛ de la barre d'outils Token, clic = 1 cible, Maj+clic pour
   // en ajouter). Sans ce rappel, le refus ressemblait à un bug du sort.
   const HOW_TO_TARGET = "outil Ciblage ✛ : clic sur la 1re cible, Maj+clic sur les suivantes";
-  if (tcMin > 0 || tcMax > 0) {
+  if (!zone && (tcMin > 0 || tcMax > 0)) {
     if (tcCount < tcMin) {
       return { ok: false, reason: `Ce sort nécessite au moins ${tcMin} cible(s) — ${tcCount} visée(s) (${HOW_TO_TARGET})` };
     }
@@ -1101,53 +1126,17 @@ export async function declareSpell(actor, item, { casterToken = null, targetToke
     }
   }
 
-  // ── Zone : le mode de ciblage vaut aussi pour une sélection manuelle ──
-  // Sans ça, « Ennemis seulement » ne serait qu'une commodité du ciblage
-  // automatique : le joueur contournerait le champ en cochant lui-même son
-  // allié, et le sort partirait quand même.
-  const zoneMode = String(sys.zoneTargets ?? "tous");
-  if (zoneRadiusDecl > 0 && zoneMode !== "tous" && casterT && targetTokens.length) {
-    const bad = targetTokens.find(tT => !matchesZoneTargets(casterT, tT, zoneMode));
-    if (bad) {
-      return {
-        ok: false,
-        reason: `${bad.actor?.name ?? bad.name} n'est pas une cible valide : ` +
-                `ce sort vise « ${zoneTargetsLabel(zoneMode)} »`
-      };
-    }
-  }
-
   // ── Portée : vérifie TOUTES les cibles ────────────────────────────────
-  if (casterT && targetTokens.length) {
+  // Une zone a déjà vérifié la sienne, sur son centre (pickZoneTargets).
+  if (!zone && casterT && targetTokens.length) {
     const rmin = n(sys.range?.min, 0);
-    // Pour une ZONE, la portée s'applique au centre du cercle, pas à chaque
-    // cible : le bord de la zone se trouve légitimement `zoneRadius` mètres
-    // plus loin que le point visé. Sans cette marge, un sort « rayon 5 m,
-    // portée 30 m » refusait la cible située au bord d'une zone posée à
-    // 30 m — c'est-à-dire exactement le lancement le plus normal du sort.
-    const rmax = n(sys.range?.max, 0) + Math.max(0, zoneRadiusDecl);
+    const rmax = n(sys.range?.max, 0);
     for (const tT of targetTokens) {
       const r = checkRange(casterT, tT, rmin, rmax);
       if (!r.ok) {
         const why = r.tooClose ? "trop près" : "hors portée";
         return { ok: false, reason: `${tT.actor?.name ?? tT.name} ${why} (${fmtMeters(r.dist)}, ${rmin}–${rmax} m)` };
       }
-    }
-  }
-
-  // ── Zone : les cibles doivent tenir dans le rayon du sort ─────────────
-  // Distinct de la portée ci-dessus, qui ne mesure que lanceur → cible.
-  const zoneR = n(sys.zoneRadius, 0);
-  if (zoneR > 0 && targetTokens.length > 1) {
-    const z = checkZoneSpread(targetTokens, zoneR);
-    if (!z.ok) {
-      const na = z.a?.actor?.name ?? z.a?.name ?? "une cible";
-      const nb = z.b?.actor?.name ?? z.b?.name ?? "une autre";
-      return {
-        ok: false,
-        reason: `Zone de ${zoneR} m : ${na} et ${nb} sont à ${fmtMeters(z.dist)} l'un de l'autre, ` +
-                `au-delà des ${fmtMeters(z.maxSpread)} qu'un cercle de ${zoneR} m peut couvrir`
-      };
     }
   }
 
@@ -1253,7 +1242,8 @@ export async function declareSpell(actor, item, { casterToken = null, targetToke
   const itemUuid = item.uuid;
   const casterTokenUuid = casterT?.document?.uuid ?? null;
   const targetTokenUuids = targetTokens.map(t => t?.document?.uuid).filter(Boolean);
-  const targetNamesList = targetActors.map(a => a.name).join(", ");
+  const isHidden = (tok) => hiddenUuids.has(tok?.document?.uuid);
+  const targetNamesList = targetPairs.filter(p => !isHidden(p.token)).map(p => p.actor.name).join(", ");
 
   // ── Seuil de touché : UN PAR CIBLE ────────────────────────────────────
   // Chaque cible a ses propres stats (et sa propre distance au lanceur), donc
@@ -1278,19 +1268,21 @@ export async function declareSpell(actor, item, { casterToken = null, targetToke
       name: tActor.name,
       tn: n(info?.tnFinal, 11),
       autoSuccess: !!info?.autoSuccess,
-      friendly: !!info?.friendly
+      friendly: !!info?.friendly,
+      cache: isHidden(tTok)
     };
   });
+  const seenTNs = targetTNs.filter(t => !t.cache);
 
   // Sans cible : seuil du lanceur sur lui-même, gardé hors de targetTNs (il
   // n'y a personne à cocher côté MJ, et rien à toucher).
-  const selfInfo = targetTNs.length ? null : tnFor(actor, casterT);
+  const selfInfo = (targetTNs.length || zone) ? null : tnFor(actor, casterT);
 
   // Un jet de touché est nécessaire dès qu'AU MOINS une cible s'y oppose : un
   // sort qui soigne un allié (auto) et brûle un ennemi (jet) doit être lancé.
   const needsRoll = targetTNs.length
     ? targetTNs.some(t => !t.autoSuccess)
-    : !(selfInfo?.autoSuccess);
+    : !(zone || selfInfo?.autoSuccess);   // un sol vide ne s'oppose à rien
 
   const diffNote = (friendly) => friendly
     ? `<div style="font-size:11px;opacity:.7">(difficulté ${n(sys.difficulte, 0)} du sort — la cible ne s'y oppose pas)</div>`
@@ -1299,7 +1291,9 @@ export async function declareSpell(actor, item, { casterToken = null, targetToke
         : ``);
 
   let tnLine;
-  if (!targetTNs.length) {
+  if (zone && !seenTNs.length) {
+    tnLine = `⭕ La zone est posée là où aucune créature n'est visible`;
+  } else if (!targetTNs.length) {
     // Aucune cible : le sort porte sur le lanceur.
     tnLine = selfInfo?.autoSuccess
       ? `🌀 <b>Action sur soi</b> — aucun jet de touché`
@@ -1309,8 +1303,8 @@ export async function declareSpell(actor, item, { casterToken = null, targetToke
             + diffNote(selfInfo.friendly)
           : `🎯 <b>Jet de touché</b> : fais ton jet`
             + (sys.difficulte ? ` (difficulté +${n(sys.difficulte, 0)})` : ``));
-  } else if (targetTNs.length === 1) {
-    const t = targetTNs[0];
+  } else if (seenTNs.length === 1) {
+    const t = seenTNs[0];
     tnLine = t.autoSuccess
       ? `🌿 <b>Action bienveillante</b> — aucun jet, le sort prend effet`
       : `🎯 <b>Jet de touché</b> : il faut faire `
@@ -1319,7 +1313,7 @@ export async function declareSpell(actor, item, { casterToken = null, targetToke
   } else {
     // Multi-cible : un seuil par cible, annoncé AVANT le jet pour que le
     // joueur sache d'un coup d'œil ce qu'il lui faut pour toucher chacune.
-    const rows = targetTNs.map(t => t.autoSuccess
+    const rows = seenTNs.map(t => t.autoSuccess
       ? `<li><b>${htmlEsc(t.name)}</b> — <span style="color:#1d9e75;font-weight:700">aucun jet</span>`
         + `<span style="opacity:.7;font-size:11px"> (ne s'y oppose pas)</span></li>`
       : `<li><b>${htmlEsc(t.name)}</b> — il faut `
@@ -1329,6 +1323,12 @@ export async function declareSpell(actor, item, { casterToken = null, targetToke
            + (sys.difficulte
                ? `<div style="font-size:11px;opacity:.7">(difficulté +${n(sys.difficulte, 0)} déjà incluse dans chaque seuil)</div>`
                : ``);
+  }
+  if (zone) tnLine += `<div style="font-size:12px;opacity:.85;margin-top:2px">⭕ Zone : ${zoneText(zone)}</div>`;
+  const cachees = targetTNs.filter(t => t.cache);
+  if (cachees.length) {
+    tnLine += gmOnly(`<div style="font-size:12px;margin-top:2px">👁️ Aussi dans la zone, invisible(s) du joueur : `
+                   + `<b>${cachees.map(t => htmlEsc(t.name)).join(", ")}</b></div>`);
   }
 
   const bodyHtml = `
@@ -1374,13 +1374,19 @@ export async function declareSpell(actor, item, { casterToken = null, targetToke
     manaCost, cdMax,
     actorUuid, itemUuid, casterTokenUuid, targetTokenUuids,
     actionId: actionId ?? null,
+    // Où la zone est posée : la résolution en a besoin pour une zone qui reste,
+    // et chaque client la dessine à la réception du message.
+    zone: zone ? { x: picked.center.x, y: picked.center.y, sceneId: canvas.scene.id } : null,
     d20: null
   };
 
   const msg = await ChatMessage.create({
     speaker,
     content: spellPublicContent(d, "pending"),
-    flags: { rpg: { spellDeclare: { ...d, phase: "pending" } } }
+    flags: { rpg: {
+      spellDeclare: { ...d, phase: "pending" },
+      ...(d.zone ? { zoneFx: { ...d.zone, radius: zone.radius, label: item.name } } : {})
+    } }
   });
 
   const gmMsg = await ChatMessage.create({
@@ -1392,7 +1398,9 @@ export async function declareSpell(actor, item, { casterToken = null, targetToke
 
   await msg.update({ "flags.rpg.spellDeclare.linkedGmId": gmMsg.id });
 
-  return { ok: true, messageId: msg.id };
+  // `targets` : une zone ne connaît ses cibles qu'ici, l'appelant qui avait déjà
+  // photographié les PV pour « Annuler » doit reprendre sa photo.
+  return { ok: true, messageId: msg.id, targets: targetPairs };
 }
 
 /**
@@ -1647,9 +1655,6 @@ export async function resolveDeclaredSpellFromMessage(message, result, opts = {}
     if (allPairs.length > 0 && targetActors.length === 0) return;
 
     for (const fx of fxList) {
-      // Figés sur les stats du LANCEUR, pas de la cible : c'est sa puissance
-      // qui décide de ce que son sort accorde (même règle que ses dégâts).
-      const mods = buildModsFromFxMods(fx.mods, getEffP(actor));
       // Qui reçoit l'effet : la ou les cibles visées, le lanceur, ou les deux.
       // Une valeur inconnue (ancien format) retombe sur les cibles plutôt que
       // sur une liste vide — un effet qui ne s'applique à personne, sans un mot
@@ -1658,88 +1663,14 @@ export async function resolveDeclaredSpellFromMessage(message, result, opts = {}
       const applyToList =
         (fxTarget === "self" || fxTarget === "caster") ? [actor] :
         (fxTarget === "both" || fxTarget === "selftarget")
-          ? [actor, ...targetActors.filter(a => a.id !== actor.id)] :
+          ? [actor, ...targetActors.filter(a => a.uuid !== actor.uuid)] :
         targetActors;
 
       for (const applyTo of applyToList) {
         if (!applyTo) continue;
         const stateId  = `spell_${item.id}_${fx.id ?? foundry.utils.randomID(6)}_${applyTo.id}`;
-
-        // Effet par tour : la nature (dégâts / soin) est explicite dans
-        // tick.mode, la quantité est toujours positive et monte avec une stat
-        // du lanceur (stat ÷ per × perStep), figée au lancement.
-        // En interne le moteur de tour traite un perTick négatif comme un soin.
-        const dotFlat  = tickPerTick(fx, getEffP(actor));
-        // Dés du dégât par tour. `fx.tick.dice` est le champ de la fiche ;
-        // `fx.damage.dice` est l'ancien bloc « dégâts » par effet, retiré de
-        // l'interface mais encore présent dans les données d'un sort écrit
-        // avant — il sert de repli pour ne pas lui faire perdre ses dés.
-        const dotDice  = String(fx.tick?.dice ?? fx.damage?.dice ?? "").trim();
-        // Livraison du DOT : décide de la résistance élémentaire opposée quand
-        // l'effet ne nomme pas d'élément (resolveDamageType). Elle était
-        // choisie sur la fiche et perdue ici, donc lue par personne.
-        const dotLivr  = String(fx.tick?.livraison ?? "").trim();
-        const tag = String(fx.tag ?? "").trim() || null;
-        const effectKey = String(fx.effectKey ?? "").trim() || null;
-        const isAura = !!fx.isAura;
-        const permanent = !!fx.permanent;
-        const duration = permanent ? 0 : Math.max(1, n(fx.duration, 1));
-
-        const state = {
-          id: stateId, label: String(fx.label ?? item.name),
-          type: "spellEffect", tag, effectKey, isAura, permanent, duration, remaining: duration,
-          dot: {
-            flat: dotFlat, perTick: dotFlat, formula: dotDice,
-            fatiguePerTick: n(fx.fatigueDot, 0),
-            livraison: dotLivr || null
-          },
-          mods: {
-            ...mods,
-            ...(fx.movementTypeGrant ? { movementTypeGrant: fx.movementTypeGrant } : {})
-          },
-          removeBaseTN: n(fx.removeBaseTN, 0) || null,
-          // Résistances/vulnérabilités ACCORDÉES par cet effet (ex: « Écaille de
-          // dragon » : immunisé au Poison, et −2 tours sur tout le feu) — lues
-          // par applyResistances() (resistances.js) via getStateResistances()
-          // tant que cet effet reste actif sur la cible.
-          //
-          // Une LISTE, comme sur une pièce d'équipement : chaque ligne combine
-          // librement un type, un effet nommé, une immunité, une réduction de
-          // durée et une réduction des dégâts par tour, et l'un des deux
-          // filtres suffit. `fxResistanceRows` lit aussi les champs plats d'un
-          // sort écrit avant la liste, qui valent une ligne unique.
-          resistances: fxResistanceRows(fx).map(r => ({
-            tag: String(r.tag ?? "").trim() || null,
-            effectKey: String(r.effectKey ?? "").trim(),
-            durationReduction: n(r.durationReduction, 0),
-            dotReductionPct: n(r.dotReductionPct, 0),
-            immune: !!r.immune
-          })),
-          // Résistance aux DÉGÂTS d'un type : objet SÉPARÉ de `resistance`
-          // ci-dessus, avec son propre type visé. Les deux ne se recouvrent
-          // pas (protéger des dégâts de feu n'a pas à protéger des brûlures)
-          // et ne sont pas lus par le même code : celui-ci est agrégé dans
-          // derived.resistancesElem par actor.js puis appliqué par
-          // computeFinalDamage(), l'autre par resistances.js.
-          resistanceDamage: {
-            tag: String(fx.resistDamageTag ?? "").trim() || null,
-            pct: n(fx.resistDamagePct, 0)
-          },
-          // Bonus de dégâts accordé aux ATTAQUES du porteur (attack-bonus.js).
-          // Normalisé ici, une fois : les points d'application (jet d'arme,
-          // résolution de sort) lisent une forme unique et n'ont pas à
-          // connaître les champs à plat de la fiche.
-          // L'état posé sur la cible (« tes lames empoisonnent ») vient des
-          // mêmes champs à plat : sans nom (atkFxLabel vide) il rend null et
-          // le bonus reste purement chiffré.
-          attackBonus: normalizeAttackBonus(attackBonusFromFx(fx))
-        };
-        if (isAura) state.aura = {
-          min: n(fx.auraMin, 0),
-          max: n(fx.auraMax, 3),
-          key: state.label,
-          target: String(fx.auraTarget ?? "allies")
-        };
+        const state = stateFromFx(actor, item, fx, stateId);
+        const { mods, permanent, duration } = state;
 
         // Amplification côté LANCEUR (équipement + états) : allonge la durée,
         // renforce les dégâts/soin par tour et les bonus/malus. S'applique
@@ -2045,6 +1976,19 @@ export async function resolveDeclaredSpellFromMessage(message, result, opts = {}
 
   // ── Effets/États : appliqués maintenant que le MJ a tranché ──────────
   await applyEffectsFor(res);
+
+  // ── Zone qui reste au sol ────────────────────────────────────────────
+  // Après les effets directs, et quel que soit le nombre de cibles touchées :
+  // le brasier brûle même si tout le monde a esquivé l'explosion.
+  if (data.zone) {
+    try {
+      const placed = await placeSpellZone({ actor, item, casterToken, at: data.zone, actionId: data.actionId, buildState: stateFromFx });
+      if (placed) fxResultRows.push(placed);
+    } catch (e) {
+      console.error("[RPG] zone persistante :", e);
+      ui.notifications?.error?.("La zone n'a pas pu être posée sur la carte (voir console).");
+    }
+  }
 
   await message.delete();
   await deletePublicMsg();

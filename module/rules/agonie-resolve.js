@@ -92,8 +92,8 @@ export function bindAgonieChatButtons(htmlEl, message) {
             content: `🛡️ <b>${actor.name}</b> tient bon malgré l'agonie — agit normalement ce tour.`
           });
         } else {
-          const { markFled } = await import("./combat-state.js");
-          const combatant = combat?.combatants.find(c => c.actorId === actor.id);
+          const { markFled, findCombatantFor } = await import("./combat-state.js");
+          const combatant = findCombatantFor(actor, { combat });
           if (combat && combatant) {
             await markFled(combat, combatant.id, "volonté brisée par l'agonie");
           } else {

@@ -7,10 +7,21 @@
 
 const n = (v, d = 0) => { const x = Number(v); return Number.isFinite(x) ? x : d; };
 
-/** Trouve le combattant correspondant à cet acteur dans le combat actif (s'il y en a un). */
-export function findCombatantFor(actor) {
-  const combat = game.combat;
+/**
+ * Le combattant de cet acteur dans le combat actif, ou null.
+ *
+ * Par TOKEN d'abord. Des créatures posées depuis le même prototype partagent
+ * leur `actorId` : chercher par lui rend toujours la première, si bien que
+ * mettre le troisième gobelin K.O. posait la tête de mort sur le premier.
+ * L'acteur d'un token non lié connaît son token (`actor.token`) ; un acteur lié
+ * n'a qu'une fiche, donc l'id suffit pour lui.
+ */
+export function findCombatantFor(actor, { combat = game.combat, tokenId = null } = {}) {
   if (!combat) return null;
+  const id = tokenId ?? actor?.token?.id ?? null;
+  const byToken = id ? combat.combatants.find(c => c.tokenId === id) : null;
+  if (byToken) return byToken;
+  if (!actor || actor.isToken) return null;
   return combat.combatants.find(c => c.actorId === actor.id) ?? null;
 }
 

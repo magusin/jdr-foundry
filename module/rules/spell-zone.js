@@ -1,24 +1,31 @@
 // module/rules/spell-zone.js
 //
-// Viser un POINT, et laisser le sort trouver ses cibles.
+// Une ZONE touche tout ce qui est à l'intérieur.
 //
-// Jusqu'ici, lancer une zone demandait au joueur de désigner chaque token à la
-// main (outil Ciblage ✛, Maj+clic) ou de dessiner un gabarit puis de lancer la
-// macro « Cibler la Zone ». Deux gestes pour ce qui, à la table, en est un
-// seul : « je la pose là ». Et rien ne garantissait que ce qu'il cochait
-// correspondait au rayon annoncé — c'est `zoneRadius` (rules/spells.js) qui a
-// rendu ce contrôle possible, ce module le rend automatique.
+// Le joueur vise un POINT, le sort trouve ses cibles : personne à cocher un par
+// un, et personne d'oublié. `zoneRadius` > 0 fait d'un sort une zone, et les
+// champs qui l'accompagnent se lisent tous par `zoneSpec()` — jamais
+// directement — pour que l'aperçu, la déclaration, le menu de combat et la
+// pesée ne puissent pas en avoir chacun leur idée :
 //
-// La sélection est faite sur le CLIENT DU JOUEUR, au moment de la déclaration,
-// puis elle passe par le chemin habituel : `game.user.targets` → declareSpell →
-// un seuil par cible → le MJ coche qui est touché. Rien n'est court-circuité,
-// le MJ garde le dernier mot cible par cible.
+//   zoneRadius   rayon, en mètres
+//   zoneTargets  tous / allies / ennemis (disposition des tokens)
+//   zoneSelf     le lanceur est-il pris dedans : auto / oui / non
+//   zoneCap      nombre maximal de créatures (0 = aucune limite, le défaut)
+//   zoneTurns    la zone RESTE au sol ce nombre de tours (0 = instantanée)
+//   zoneSlow     vitesse dans une zone qui reste (1 = pas de ralentissement)
+//
+// `targetCount` ne s'applique PAS à une zone. Il la plafonnait, à 1 par défaut :
+// une boule de feu de 5 m de rayon ne brûlait que la créature la plus proche du
+// centre.
+//
+// La sélection est faite sur le client du joueur, puis passe par le chemin
+// habituel : un seuil par cible, un seul d20, le MJ tranche pour chacune.
 
 import {
-  pointDistanceMeters, tokenHalfExtentMeters, gridSizePx, gridDistanceMeters
+  pointToTokenMeters, circleTouches, fmtMeters, gridSizePx, gridDistanceMeters
 } from "../utils/grid.js";
 import { areOpposedDisp } from "./movement-tracker.js";
-import { drawSpellCircle } from "./spell-range.js";
 
 const n = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 
@@ -58,13 +65,72 @@ export function matchesZoneTargets(casterToken, token, mode = "tous") {
   return m === "allies" ? a === b : areOpposedDisp(a, b);
 }
 
+export const ZONE_SELF = {
+  auto: "Auto (oui, sauf explosion autour de lui)",
+  oui:  "Oui, s'il est dedans",
+  non:  "Jamais"
+};
+
+/** Lecture unique des champs de zone d'un sort. null si ce n'est pas une zone. */
+export function zoneSpec(item) {
+  const sys = item?.system ?? {};
+  const radius = Math.max(0, n(sys.zoneRadius, 0));
+  if (radius <= 0 || sys.speed === "passif") return null;
+
+  const rmin = Math.max(0, n(sys.range?.min, 0));
+  const rmax = Math.max(0, n(sys.range?.max, 0));
+  const mode = String(sys.zoneTargets ?? "tous");
+  const selfKey = String(sys.zoneSelf ?? "auto");
+  // Portée nulle : le sort éclate autour de son lanceur, il n'y a rien à viser.
+  const centred = rmax <= 0;
+  const includeSelf = selfKey === "oui" ? true
+    : selfKey === "non" ? false
+    // Auto : une bénédiction profite aussi à celui qui la lance, et qui pose sa
+    // boule de feu sur ses propres pieds brûle ; mais une onde de choc part de
+    // lui sans le frapper.
+    : (mode === "allies" || !centred);
+  return {
+    radius, mode, rmin, rmax, centred, includeSelf,
+    cap: Math.max(0, Math.floor(n(sys.zoneCap, 0))),
+    turns: Math.max(0, Math.floor(n(sys.zoneTurns, 0))),
+    slow: Math.min(1, Math.max(0.1, n(sys.zoneSlow, 1)))
+  };
+}
+
 /**
- * Tokens couverts par un cercle posé sur `center`.
+ * Le sort a-t-il quelqu'un d'AUTRE à viser ? Un soin personnel ou une aura
+ * posée sur soi n'exige pas de cible, même si sa fiche en dit « 1 » (le défaut).
+ */
+export function spellAims(item) {
+  const sys = item?.system ?? {};
+  if (zoneSpec(item)) return false;
+  const damages  = (sys.damages ?? []).filter(d => String(d?.dice ?? "").trim() || n(d?.flat) || d?.stat);
+  const effects  = sys.effectsUI ?? [];
+  const restores = sys.restores ?? [];
+  if (sys.damage?.enabled || damages.length) return true;
+  if (!effects.length && !restores.length) return true;   // sort décrit, pas chiffré : la fiche décide
+  return effects.some(fx => ["target", "both"].includes(String(fx?.target ?? "target")))
+      || restores.some(x => ["target", "both"].includes(String(x?.cible ?? "self")));
+}
+
+/** Le résumé d'une zone, pour une fiche ou un menu. */
+export function zoneText(spec) {
+  if (!spec) return "";
+  return [
+    `rayon ${fmtMeters(spec.radius)}${spec.centred ? " autour du lanceur" : ""}`,
+    zoneTargetsLabel(spec.mode).toLowerCase(),
+    spec.cap ? `${spec.cap} créature(s) max` : "",
+    spec.turns ? `reste ${spec.turns} tour(s)` : "",
+    spec.turns && spec.slow < 1 ? `vitesse ×${spec.slow}` : ""
+  ].filter(Boolean).join(" · ");
+}
+
+/**
+ * Tokens couverts par un cercle posé sur `center`, du plus proche au plus loin.
  *
- * La distance est mesurée du point au BORD du token (centre moins sa
- * demi-extension), pas à son centre : une grosse créature dont le corps entre
- * dans la zone est dans la zone, ce qui est aussi la règle appliquée par
- * `rangeDistanceMeters` partout ailleurs.
+ * La mesure va du point au CARRÉ du token (pointToTokenMeters) : dès que le
+ * cercle affiché mord sur une créature, elle est dedans, quelle que soit sa
+ * taille. C'est aussi la règle des auras (auras.js).
  */
 export function tokensInZone(center, radiusM, { casterToken = null, mode = "tous", excludeCaster = true } = {}) {
   const r = Math.max(0, n(radiusM, 0));
@@ -74,15 +140,24 @@ export function tokensInZone(center, radiusM, { casterToken = null, mode = "tous
   const out = [];
   for (const tok of list) {
     if (!tok?.actor) continue;
-    if (excludeCaster && casterToken && tok.id === casterToken.id) continue;
+    const isCaster = !!casterToken && tok.id === casterToken.id;
+    if (isCaster && excludeCaster) continue;
     if (!matchesZoneTargets(casterToken, tok, mode)) continue;
-    const d = pointDistanceMeters(center, tok.center) - tokenHalfExtentMeters(tok);
-    if (d <= r) out.push({ token: tok, dist: Math.max(0, d) });
+    const d = pointToTokenMeters(center, tok);
+    if (circleTouches(d, r)) out.push({ token: tok, dist: d });
   }
   out.sort((a, b) => a.dist - b.dist);
   return out;
 }
 
+/** Ce joueur voit-il ce token ? Le MJ voit tout. */
+const canSee = (tok) => !!game.user?.isGM || (tok.visible !== false && !tok.document?.hidden);
+
+/** Le point visé est-il à portée du lanceur (de son bord au centre de la zone) ? */
+export function zoneCenterInRange(casterToken, center, spec) {
+  const dist = pointToTokenMeters(center, casterToken);
+  return { ok: dist <= spec.rmax + 0.01 && dist >= spec.rmin - 0.01, dist };
+}
 
 // ── Aperçu vivant sous le curseur ─────────────────────────────────────────
 //
@@ -107,22 +182,24 @@ export function clearZonePreview() {
 /**
  * Dessine le cercle et surligne ce qu'il couvre.
  *
- * Le surlignage reprend exactement `tokensInZone` — même mesure bord à bord,
+ * Le surlignage reprend exactement `tokensInZone` — même mesure,
  * même filtre de disposition, même plafond de cibles — pour que ce qui
  * s'allume soit ce qui sera réellement désigné au clic. Les cibles écartées
- * par `targetCount.max` sont dessinées en gris plutôt qu'omises : « la
+ * par le plafond du sort (`zoneCap`) sont dessinées en gris plutôt qu'omises : « la
  * zone les couvre mais le sort n'en prend pas autant » est une information,
  * l'absence de tout retour n'en est pas une.
  *
  * @returns {Array<Token>} les tokens qui seraient effectivement désignés
  */
 export function drawZonePreview(center, radiusM, {
-  casterToken = null, mode = "tous", max = 0, label = ""
+  casterToken = null, mode = "tous", max = 0, label = "", excludeCaster = true, outOfRange = false
 } = {}) {
   clearZonePreview();
   if (!center || !(radiusM > 0) || !canvas?.ready) return [];
 
-  const found = tokensInZone(center, radiusM, { casterToken, mode });
+  // L'aperçu ne trahit pas ce que le joueur ne voit pas : une créature cachée
+  // sera bien touchée, mais il ne l'apprend pas en promenant son curseur.
+  const found = tokensInZone(center, radiusM, { casterToken, mode, excludeCaster }).filter(f => canSee(f.token));
   const kept  = (max > 0 && found.length > max) ? found.slice(0, max) : found;
   const keptIds = new Set(kept.map(k => k.token.id));
 
@@ -131,14 +208,15 @@ export function drawZonePreview(center, radiusM, {
     const perM = gridSizePx() / (gridDistanceMeters() || 1);
     const rPx  = radiusM * perM;
 
-    g.lineStyle(3, 0xe67e22, 0.95);
-    g.beginFill(0xe67e22, 0.12);
+    const col = outOfRange ? 0xc0392b : 0xe67e22;
+    g.lineStyle(3, col, 0.95);
+    g.beginFill(col, 0.12);
     g.drawCircle(center.x, center.y, rPx);
     g.endFill();
 
     // Croix au centre : sur une grande zone, le bord seul ne dit pas où le
     // point visé se trouve exactement.
-    g.lineStyle(2, 0xe67e22, 0.9);
+    g.lineStyle(2, col, 0.9);
     g.moveTo(center.x - 8, center.y); g.lineTo(center.x + 8, center.y);
     g.moveTo(center.x, center.y - 8); g.lineTo(center.x, center.y + 8);
 
@@ -158,7 +236,7 @@ export function drawZonePreview(center, radiusM, {
 
     try {
       const dropped = found.length - kept.length;
-      const txt = `${label ? `${label} — ` : ""}${kept.length} cible${kept.length > 1 ? "s" : ""}`
+      const txt = outOfRange ? "hors de portée" : `${label ? `${label} — ` : ""}${kept.length} cible${kept.length > 1 ? "s" : ""}`
                 + (dropped > 0 ? ` (+${dropped} hors plafond)` : "");
       const t = new PIXI.Text(txt, new PIXI.TextStyle({
         fontFamily: "Signika, sans-serif", fontSize: 16, fontWeight: "700",
@@ -258,70 +336,63 @@ export function pickCanvasPoint({ hint = "", onMove = null } = {}) {
 }
 
 /**
- * Fait viser un point au joueur, puis désigne comme cibles tout ce que le
- * rayon couvre.
+ * Fait viser la zone au joueur, puis en trouve les cibles.
  *
- * @returns {Promise<{ok:boolean, cancelled?:boolean, center?:object,
- *                     tokens?:Array<Token>, dropped?:number, reason?:string}>}
+ * Une zone de portée nulle ne se vise pas : elle part du lanceur. Un clic hors
+ * de portée ne fait rien perdre, on redemande. `opts.center` pose la zone sans
+ * demander (cible déjà imposée par l'appelant).
+ *
+ * `hiddenTokens` sont les créatures prises dedans que ce joueur ne voit pas :
+ * elles sont touchées comme les autres, à charge pour l'appelant de ne les
+ * nommer qu'au MJ.
+ *
+ * @returns {Promise<{ok:boolean, cancelled?:boolean, center?:object, spec?:object,
+ *                    tokens?:Token[], hiddenTokens?:Token[], dropped?:number, reason?:string}>}
  */
 export async function pickZoneTargets(casterToken, item, opts = {}) {
-  const sys = item?.system ?? {};
-  const radius = Math.max(0, n(sys.zoneRadius, 0));
-  if (radius <= 0) return { ok: false, reason: "Ce sort n'a pas de rayon de zone" };
+  const spec = zoneSpec(item);
+  if (!spec) return { ok: false, reason: "Ce sort n'a pas de rayon de zone" };
+  if (!casterToken) return { ok: false, reason: "Le lanceur doit avoir un token sur la carte" };
 
-  const mode = String(sys.zoneTargets ?? "tous");
-  const label = zoneTargetsLabel(mode).toLowerCase();
+  const { radius, mode, cap } = spec;
+  const excludeCaster = !spec.includeSelf;
+  let center = opts.center ?? (spec.centred ? { x: casterToken.center.x, y: casterToken.center.y } : null);
 
-  // Le plafond de cibles du sort s'applique aussi à une sélection automatique,
-  // sinon un rayon généreux contournerait `targetCount.max` sans un mot. On
-  // garde les plus PROCHES du centre — c'est ce qu'un joueur qui pose sa zone
-  // à cet endroit-là a voulu toucher. Il est lu ICI parce que l'aperçu doit
-  // appliquer exactement la même règle que le clic : montrer quatre cibles
-  // allumées puis n'en désigner que deux serait pire que ne rien montrer.
-  const tcMax = Math.max(0, n(sys.targetCount?.max, 0));
-
-  // Premier dessin AVANT le moindre mouvement : sans lui, un joueur dont le
-  // curseur est déjà au bon endroit ne voit rien tant qu'il ne bouge pas.
-  try {
-    const mp = canvas?.mousePosition;
-    if (mp) drawZonePreview(mp, radius, { casterToken, mode, max: tcMax, label: item.name });
-  } catch { /* pas de canevas */ }
-
-  let center = null;
-  try {
-    center = await pickCanvasPoint({
-      hint: `${item.name} — clique le centre de la zone (rayon ${radius} m, ${label}). Échap ou clic droit pour annuler.`,
-      onMove: (pt) => drawZonePreview(pt, radius, {
-        casterToken, mode, max: tcMax, label: item.name
-      })
+  if (!center) {
+    const preview = (pt) => drawZonePreview(pt, radius, {
+      casterToken, mode, max: cap, label: item.name, excludeCaster,
+      outOfRange: !zoneCenterInRange(casterToken, pt, spec).ok
     });
-  } finally {
-    // L'aperçu meurt avec la visée, y compris sur annulation ou sur erreur :
-    // un cercle orange oublié sur la carte se lit comme une zone active.
-    clearZonePreview();
-  }
-  if (!center) return { ok: false, cancelled: true };
-
-  const found = tokensInZone(center, radius, { casterToken, mode });
-  const kept = (tcMax > 0 && found.length > tcMax) ? found.slice(0, tcMax) : found;
-  const dropped = found.length - kept.length;
-
-  // Le cercle reste affiché quelques secondes : le joueur doit VOIR ce qu'il
-  // vient d'attraper, surtout quand le plafond en a écarté.
-  try {
-    if (casterToken) {
-      await drawSpellCircle(casterToken, radius, {
-        center, color: "#e67e22", spellName: `${item.name} — zone`
-      });
+    // Premier dessin AVANT le moindre mouvement : sans lui, un joueur dont le
+    // curseur est déjà au bon endroit ne voit rien tant qu'il ne bouge pas.
+    try { if (canvas?.mousePosition) preview(canvas.mousePosition); } catch { /* pas de canevas */ }
+    try {
+      let hint = `${item.name} — clique le centre de la zone (${zoneText(spec)}). Échap ou clic droit pour annuler.`;
+      while (!center) {
+        const pt = await pickCanvasPoint({ hint, onMove: preview });
+        if (!pt) return { ok: false, cancelled: true };
+        const r = zoneCenterInRange(casterToken, pt, spec);
+        if (r.ok) center = pt;
+        else hint = `Point ${r.dist < spec.rmin ? "trop près" : "hors de portée"} (${fmtMeters(r.dist)}, `
+                  + `portée ${spec.rmin}–${spec.rmax} m) — clique ailleurs.`;
+      }
+    } finally {
+      // L'aperçu meurt avec la visée, y compris sur annulation ou sur erreur :
+      // un cercle orange oublié sur la carte se lit comme une zone active.
+      clearZonePreview();
     }
-  } catch (e) { /* pas de canevas, ou gabarit refusé : le ciblage reste valable */ }
+  }
 
+  const found = tokensInZone(center, radius, { casterToken, mode, excludeCaster }).map(f => f.token);
+  const kept = (cap > 0 && found.length > cap) ? found.slice(0, cap) : found;
+  const tokens = kept.filter(canSee);
+  const hiddenTokens = kept.filter(t => !canSee(t));
+
+  // Désignées aussi dans Foundry, pour que la table voie qui est visé.
   try {
     for (const t of Array.from(game.user.targets)) t.setTarget(false, { releaseOthers: false });
-    for (const { token } of kept) token.setTarget(true, { releaseOthers: false });
-  } catch (e) {
-    return { ok: false, reason: `Impossible de désigner les cibles : ${e?.message ?? e}` };
-  }
+    for (const t of tokens) t.setTarget(true, { releaseOthers: false });
+  } catch (e) { console.warn("[RPG] désignation des cibles :", e); }
 
-  return { ok: true, center, tokens: kept.map(k => k.token), dropped };
+  return { ok: true, center, spec, tokens, hiddenTokens, dropped: found.length - kept.length };
 }

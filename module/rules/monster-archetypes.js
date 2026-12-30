@@ -338,13 +338,17 @@ export function archetypeProfile(level, key, opts = {}) {
  */
 export function buildBand(level, key, opts = {}) {
   const p = archetypeProfile(level, key, opts);
+  // Le moteur ajoute +niveau à CHAQUE principale (actor.js, monstres compris) :
+  // la plage s'écrit donc diminuée d'autant. Sans ça le niveau comptait deux
+  // fois — une créature de niveau 10 esquivait et frappait comme une de 15.
+  const horsNiveau = (v) => spread(v).map(x => Math.max(0, x - p.level));
   const band = {
     stats: {
-      force:        spread(p.stats.force),
-      intelligence: spread(p.stats.intelligence),
-      dexterite:    spread(p.stats.dexterite),
-      acuite:       spread(p.stats.acuite),
-      endurance:    spread(p.stats.endurance)
+      force:        horsNiveau(p.stats.force),
+      intelligence: horsNiveau(p.stats.intelligence),
+      dexterite:    horsNiveau(p.stats.dexterite),
+      acuite:       horsNiveau(p.stats.acuite),
+      endurance:    horsNiveau(p.stats.endurance)
     },
     defenses: {
       armureFixe:      [p.defenses.armureFixe, p.defenses.armureFixe],

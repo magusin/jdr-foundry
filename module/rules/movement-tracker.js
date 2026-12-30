@@ -589,11 +589,11 @@ async function _processMove(tokenDoc, combatant, waypoints) {
 
     for (const enemyTok of canvas.tokens.placeables) {
       const ea = enemyTok.actor;
-      if (!ea || ea.id === actor.id) continue;
+      if (!ea || enemyTok.id === tokenDoc.id) continue;
       // Ennemi = camp opposé (disposition), pas type d'acteur : un PNJ hostile
       // est un « character » comme un joueur.
       if (!areOpposedDisp(moverDisp, enemyTok.document?.disposition)) continue;
-      const ec = combat.combatants.find(c => c.actorId === ea.id);
+      const ec = combat.combatants.find(c => c.tokenId === enemyTok.id);
       if (!ec || ec.getFlag("core","defeated")) continue;
       const reach = getMeleeReach(ea);
       if (!(reach > 0)) continue;   // allonge 0 = ne menace pas

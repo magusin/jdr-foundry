@@ -78,7 +78,8 @@
           const spellId = root.querySelector("#cs-spell").value;
           const spell = actor.items.get(spellId);
           if (!spell) return;
-          await spellsAPI.declareSpell(actor, spell);
+          const res = await spellsAPI.declareSpell(actor, spell);
+          if (res && !res.ok) ui.notifications.warn(res.reason ?? "Déclaration impossible.");
         }
       },
       cancel: { label: "Annuler" }

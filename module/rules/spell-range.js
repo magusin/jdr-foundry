@@ -1,14 +1,20 @@
 // module/rules/spell-range.js
 //
-// Affiche la portée d'un sort sur la carte Foundry en dessinant un gabarit
-// circulaire temporaire (MeasuredTemplate) qui disparaît après quelques secondes.
-// Le cercle est centré sur le token du lanceur.
+// Cercles d'aide sur la carte : portée d'un sort, zone qu'il couvre.
+//
+// Dessinés en PIXI sur le client qui les demande, jamais en MeasuredTemplate :
+// un gabarit est un document de scène (droit de création requis, écriture en
+// base, orphelin si le client se ferme avant de l'effacer) et Foundry V14 a
+// remplacé les gabarits par les Régions. Une zone DÉCLARÉE doit être vue par
+// toute la table : elle voyage dans les flags du message de chat, et chaque
+// client la dessine chez lui (installZoneBroadcast).
 
-const RANGE_TEMPLATE_FLAG = "rpg.rangePreview";
+import { gridSizePx, gridDistanceMeters } from "../utils/grid.js";
+
 const TEMPLATE_DURATION_MS = 8000; // visible 8 secondes
 
-// Map tokenId → templateId pour les prévisualisations actives
-const _activeRangeTemplates = new Map();
+// tokenId → [{ gfx, timer }]
+const _active = new Map();
 
 /**
  * Affiche un cercle de portée autour d'un token.
@@ -30,7 +36,7 @@ export async function showSpellRange(token, rangeM, spellName = "") {
  * Extrait de showSpellRange parce qu'un sort de zone en demande DEUX (la
  * portée de visée et le rayon couvert), et que l'ancienne version effaçait le
  * précédent à chaque appel : le second cercle mangeait le premier. C'est aussi
- * pour ça que `_activeRangeTemplates` retient désormais une LISTE d'ids par
+ * pour ça que `_active` retient désormais une LISTE par
  * token plutôt qu'un seul.
  *
  * @param {Token}  token     Token de référence (centre par défaut)
@@ -40,64 +46,64 @@ export async function showSpellRange(token, rangeM, spellName = "") {
  * @param {string} [opts.color]                Couleur de remplissage/bordure
  * @param {string} [opts.spellName]            Étiquette, pour le flag
  */
-export async function drawSpellCircle(token, radiusM, { center = null, color = "#9b59b6", spellName = "" } = {}) {
-  if (!canvas?.scene || !token || !(radiusM > 0)) return null;
-
-  const gs = canvas.scene.grid.size ?? 100;
-
-  // Centre sur le token (centre du token) sauf centre explicite
-  const cx = center?.x ?? (token.document.x + (token.document.width  * gs) / 2);
-  const cy = center?.y ?? (token.document.y + (token.document.height * gs) / 2);
-
+export async function drawSpellCircle(token, radiusM, { center = null, color = "#9b59b6", spellName = "", ms = TEMPLATE_DURATION_MS } = {}) {
+  if (!canvas?.ready || !(radiusM > 0)) return null;
+  const c = center ?? token?.center;
+  if (!c) return null;
   try {
-    const templateData = {
-      // `t` est le champ réel du document depuis la V12 ; `type` est conservé
-      // pour ne rien casser des mondes qui tournaient déjà avec.
-      t: "circle",
-      type: "circle",
-      x: cx,
-      y: cy,
-      distance: radiusM,         // distance en unités de scène (mètres)
-      angle: 360,
-      direction: 0,
-      borderColor: color,
-      fillColor: color,
-      fillAlpha: 0.04,
-      strokeColor: color,
-      strokeAlpha: 0.6,
-      strokeWidth: 2,
-      flags: { [RANGE_TEMPLATE_FLAG]: { tokenId: token.id, spellName } }
-    };
-
-    const [template] = await canvas.scene.createEmbeddedDocuments("MeasuredTemplate", [templateData]);
-
-    if (template) {
-      const ids = _activeRangeTemplates.get(token.id) ?? [];
-      ids.push(template.id);
-      _activeRangeTemplates.set(token.id, ids);
-      // Auto-suppression après TEMPLATE_DURATION_MS
-      setTimeout(async () => {
-        await clearSpellRange(token.id);
-      }, TEMPLATE_DURATION_MS);
+    const col = Number.parseInt(String(color).replace("#", ""), 16) || 0x9b59b6;
+    const rPx = radiusM * gridSizePx() / gridDistanceMeters();
+    const g = new PIXI.Graphics();
+    g.eventMode = "none";
+    g.lineStyle(3, col, 0.85);
+    g.beginFill(col, 0.08);
+    g.drawCircle(c.x, c.y, rPx);
+    g.endFill();
+    if (spellName) {
+      const t = new PIXI.Text(spellName, new PIXI.TextStyle({
+        fontFamily: "Signika, sans-serif", fontSize: 15, fontWeight: "700",
+        fill: color, stroke: "#000000", strokeThickness: 3
+      }));
+      t.anchor.set(0.5, 1);
+      t.position.set(c.x, c.y - rPx - 4);
+      g.addChild(t);
     }
-    return template ?? null;
-  } catch(e) {
-    console.warn("[RPG] Impossible de créer le gabarit de portée :", e);
+    (canvas.interface ?? canvas.controls ?? canvas.stage).addChild(g);
+
+    const key = token?.id ?? "zone";
+    const entry = { gfx: g };
+    entry.timer = setTimeout(() => removeEntry(key, entry), ms);
+    _active.set(key, [...(_active.get(key) ?? []), entry]);
+    return g;
+  } catch (e) {
+    console.warn("[RPG] cercle de portée :", e);
     return null;
   }
 }
 
+function removeEntry(key, entry) {
+  clearTimeout(entry.timer);
+  try { entry.gfx.destroy({ children: true }); } catch { /* canevas déjà démonté */ }
+  const rest = (_active.get(key) ?? []).filter(e => e !== entry);
+  if (rest.length) _active.set(key, rest); else _active.delete(key);
+}
+
 /**
- * Supprime le cercle de portée actif pour un token.
+ * Supprime les cercles actifs d'un token.
  */
 export async function clearSpellRange(tokenId) {
-  const ids = _activeRangeTemplates.get(tokenId);
-  if (!ids || !ids.length) return;
-  _activeRangeTemplates.delete(tokenId);
-  try {
-    const alive = ids.filter(id => canvas.scene?.templates?.get(id));
-    if (alive.length) await canvas.scene.deleteEmbeddedDocuments("MeasuredTemplate", alive);
-  } catch { /* déjà supprimé */ }
+  for (const entry of [...(_active.get(tokenId) ?? [])]) removeEntry(tokenId, entry);
+}
+
+/** Dessine chez chacun la zone d'un sort qui vient d'être déclaré. */
+export function installZoneBroadcast() {
+  Hooks.on("createChatMessage", (message) => {
+    const z = message?.flags?.rpg?.zoneFx;
+    if (!z || !canvas?.ready || canvas.scene?.id !== z.sceneId) return;
+    drawSpellCircle(null, Number(z.radius) || 0, {
+      center: { x: z.x, y: z.y }, color: "#e67e22", spellName: z.label ?? "", ms: 15000
+    });
+  });
 }
 
 /**
@@ -116,18 +122,11 @@ export async function showSpellRangeFromItem(token, spellItem) {
   await clearSpellRange(token.id);
   if (rangeM > 0) await drawSpellCircle(token, rangeM, { spellName: spellItem.name });
 
-  // Le rayon de zone est un SECOND cercle, et il n'est pas centré au même
-  // endroit : la portée part du lanceur, la zone se pose sur ce qu'il vise.
-  // Centré sur la première cible désignée quand il y en a une, sinon sur le
-  // lanceur — où il ne vaut alors que comme étalon de taille. Sans ça, un
-  // sort « rayon 5 m, portée 30 m » n'affichait QUE le cercle de 30 m, soit
-  // exactement le rayon que le joueur ne doit pas croire toucher.
-  if (zoneM > 0) {
-    const tgt = Array.from(game.user?.targets ?? [])[0] ?? null;
-    const center = tgt ? { x: tgt.center.x, y: tgt.center.y } : null;
-    await drawSpellCircle(token, zoneM, {
-      center, color: "#e67e22", spellName: `${spellItem.name} — zone`
-    });
+  // La zone n'est dessinée ici que si elle est posée sur le lanceur (portée 0).
+  // Quand le sort se vise, c'est l'aperçu sous le curseur qui la montre
+  // (spell-zone.js) — la tracer d'avance ailleurs ferait croire qu'elle y tombe.
+  if (zoneM > 0 && rangeM <= 0) {
+    await drawSpellCircle(token, zoneM, { color: "#e67e22", spellName: `${spellItem.name} — zone` });
   }
 }
 

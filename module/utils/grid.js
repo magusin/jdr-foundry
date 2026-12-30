@@ -141,6 +141,39 @@ export function rangeDistanceMeters(a, b) {
   return Math.hypot(gx, gy);
 }
 
+/** Écart entre un point et un rectangle (centre + demi-dimensions), même unité. */
+export function pointRectDistance(px, py, cx, cy, hw, hh) {
+  return Math.hypot(
+    Math.max(0, Math.abs(px - cx) - hw),
+    Math.max(0, Math.abs(py - cy) - hh)
+  );
+}
+
+/**
+ * Distance d'un POINT au carré d'un token, en mètres (0 = le point est dessus).
+ *
+ * C'est la mesure des cercles — zone de sort et aura : « le cercle mord-il sur
+ * le token ? ». `center` remplace la position du token quand son document est
+ * en avance sur son dessin (déplacement en cours).
+ */
+export function pointToTokenMeters(point, token, center = null) {
+  const c = center ?? token?.center;
+  if (!point || !c) return Infinity;
+  const { hw, hh } = tokenHalfSizeMeters(token);
+  const perPx = gridDistanceMeters() / gridSizePx();
+  return pointRectDistance(point.x * perPx, point.y * perPx, c.x * perPx, c.y * perPx, hw, hh);
+}
+
+/**
+ * Un cercle touche-t-il ce token ? Il doit MORDRE dessus : un token simplement
+ * tangent est dehors, sinon un rayon de 1,5 m sur la grille attraperait la case
+ * d'après par son seul bord.
+ */
+export const CIRCLE_BITE = 0.02;
+export function circleTouches(distM, radiusM) {
+  return Number(distM) < Number(radiusM) - CIRCLE_BITE;
+}
+
 /**
  * Les deux références désignent-elles le même token ?
  *

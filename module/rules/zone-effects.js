@@ -222,12 +222,51 @@ export async function triggerZoneEffectsForToken({ actor, tokenId, x, y, waypoin
     : null;
 
   for (const { region, behavior } of zones) {
+    await applyZoneTo({ region, behavior, actor, tokenId, moverTokenDoc });
+  }
+}
+
+// Une zone « chaque tour » touche une créature une fois par tour au plus :
+// entrer, sortir et rentrer ne la paie pas deux fois.
+const _hitThisTurn = new Map();   // "<comportement>:<token>" → "<combat>:<round>:<tour>"
+
+/**
+ * Le token est-il pris dans la région, par son CORPS et non son seul centre ?
+ * Même lecture que le cercle d'un sort au moment où il éclate.
+ */
+function _tokenInRegion(region, tokenDoc) {
+  const gs = canvas?.scene?.grid?.size || 100;
+  const w = (Number(tokenDoc.width) || 1) * gs, h = (Number(tokenDoc.height) || 1) * gs;
+  const cx = tokenDoc.x + w / 2, cy = tokenDoc.y + h / 2;
+  for (const fx of [0, -0.45, 0.45]) for (const fy of [0, -0.45, 0.45]) {
+    if (_pointInRegion(region, cx + fx * w, cy + fy * h, tokenDoc.elevation ?? 0)) return true;
+  }
+  return false;
+}
+
+/** Début du tour d'une créature : les zones « chaque tour » où elle se tient. */
+export async function tickZonesForToken(tokenDoc) {
+  const actor = tokenDoc?.actor;
+  if (!game.user.isGM || !actor || tokenDoc.parent?.id !== canvas?.scene?.id) return;
+  for (const region of canvas.regions?.placeables ?? []) {
+    for (const behavior of (region.document?.behaviors ?? [])) {
+      if (String(behavior.type) !== BEHAVIOR_KEY) continue;
+      const sys = behavior.system ?? {};
+      if (sys.enabled === false || !sys.everyTurn || !_tokenInRegion(region, tokenDoc)) continue;
+      await applyZoneTo({ region, behavior, actor, tokenId: tokenDoc.id, moverTokenDoc: tokenDoc });
+    }
+  }
+}
+
+/** Applique UNE zone à une créature : filtres, dégâts, états, message. */
+async function applyZoneTo({ region, behavior, actor, tokenId, moverTokenDoc }) {
     const sys = behavior.system ?? {};
+    const spell = sys.spell ?? {};
     const label = String(sys.label ?? "").trim() || region.document?.name || "Zone";
     const triggered = Array.isArray(sys.triggeredTokens) ? sys.triggeredTokens : [];
     if (sys.onceOnly && tokenId && triggered.includes(tokenId)) {
       console.debug(`[RPG][Zone] « ${label} » ignorée pour ${actor.name} : déjà déclenchée pour ce token (onceOnly).`);
-      continue;
+      return;
     }
 
     // Piège « au sol uniquement » (par défaut) : un acteur volant ou éthéré
@@ -235,27 +274,41 @@ export async function triggerZoneEffectsForToken({ actor, tokenId, x, y, waypoin
     // un nuage toxique ou une zone de sort censée toucher tout le monde.
     if (sys.groundOnly !== false && isImmuneToTerrain(actor, "zoneEffetSol")) {
       console.debug(`[RPG][Zone] « ${label} » ignorée pour ${actor.name} : immunisé (vol/éthéré).`);
-      continue;
+      return;
     }
 
     // Filtre de cible (allié/hostile) — voir _targetMatchesDisposition ci-dessus.
     if (!_targetMatchesDisposition(sys, moverTokenDoc)) {
       console.debug(`[RPG][Zone] « ${label} » ignorée pour ${actor.name} : filtre de cible « ${sys.targetDisposition} » ne correspond pas à sa disposition.`);
-      continue;
+      return;
+    }
+
+    // Un sort qui épargne son lanceur l'épargne aussi tant que la zone dure.
+    if (spell.excludeTokenId && spell.excludeTokenId === tokenId) return;
+
+    if (sys.everyTurn && game.combat?.started) {
+      const key = `${behavior.uuid ?? behavior.id}:${tokenId}`;
+      const now = `${game.combat.id}:${game.combat.round}:${game.combat.turn}`;
+      if (_hitThisTurn.get(key) === now) return;
+      _hitThisTurn.set(key, now);
     }
 
     const lines = [];
 
     // ── Dégâts directs ──────────────────────────────────────────────────
-    const formula = String(sys.damageFormula ?? "").trim();
-    if (formula) {
+    // Ceux du piège (saisis sur sa fiche) puis ceux du sort qui a posé la zone.
+    // `tag` : l'élément quand il y en a un ; sinon la livraison sert de type et
+    // une cible résistante au physique/magique en profite quand même.
+    const dmgLines = [
+      { formula: String(sys.damageFormula ?? "").trim(),
+        livraison: String(sys.damageLivraison ?? "physique"),
+        tag: String(sys.damageTag ?? "").trim() || null },
+      ...(spell.lines ?? []).filter(l => l.kind === "damage")
+    ];
+    for (const { formula, livraison, tag: dmgTag } of dmgLines) {
+      if (!formula) continue;
       try {
         const roll = await (new Roll(formula)).evaluate();
-        const livraison = String(sys.damageLivraison ?? "physique");
-        // `tag` : l'élément de la zone quand elle en déclare un (une nappe de
-        // feu blesse au feu) ; sinon la livraison sert de type et une cible
-        // résistante au physique/magique en profite quand même.
-        const dmgTag = String(sys.damageTag ?? "").trim() || null;
         const { final, elemPct, elemLabel } = computeFinalDamage({
           targetActor: actor, livraison, rawDamage: roll.total, tag: dmgTag
         });
@@ -269,6 +322,31 @@ export async function triggerZoneEffectsForToken({ actor, tokenId, x, y, waypoin
       } catch (e) {
         console.warn("[RPG][Zone] formule de dégâts invalide:", formula, e);
       }
+    }
+
+    // ── Récupération (cercle de soins) ───────────────────────────────────
+    for (const l of (spell.lines ?? []).filter(x => x.kind !== "damage")) {
+      const res = actor.system?.ressources?.[l.kind];
+      if (!res) continue;
+      try {
+        const roll = await (new Roll(l.formula)).evaluate();
+        const cur = n(res.valeur, 0), max = n(res.max, 0);
+        // La fatigue s'accumule : la rendre, c'est la faire DESCENDRE.
+        const next = l.kind === "fatigue" ? Math.max(0, cur - roll.total) : Math.min(max, cur + roll.total);
+        if (next !== cur) await actor.update({ [`system.ressources.${l.kind}.valeur`]: next });
+        const nom = { pv: "PV", mana: "mana", fatigue: "fatigue" }[l.kind];
+        lines.push(hpSecret(actor, `💚 ${l.kind === "fatigue" ? "−" : "+"}${Math.abs(next - cur)} ${nom}`));
+      } catch (e) { console.warn("[RPG][Zone] récupération invalide :", l.formula, e); }
+    }
+
+    // ── États du sort qui a posé la zone ─────────────────────────────────
+    for (const [i, st] of (spell.states ?? []).entries()) {
+      const result = await applyZoneStateEffect(actor, {
+        ...foundry.utils.deepClone(st), id: `zone_${behavior.id}_${i}_${actor.id}`
+      });
+      lines.push(result.resisted
+        ? `🛡️ <b>${st.label}</b> résisté${result.resistanceInfo?.immune ? " (immunité)" : ""}`
+        : `✨ État appliqué : <b>${st.label}</b>`);
     }
 
     // ── État appliqué ────────────────────────────────────────────────────
@@ -298,7 +376,7 @@ export async function triggerZoneEffectsForToken({ actor, tokenId, x, y, waypoin
       }
     }
 
-    if (!lines.length) continue; // zone purement passive (ralentissement seul) : rien à annoncer
+    if (!lines.length) return; // zone purement passive (ralentissement seul) : rien à annoncer
 
     // Marque déclenché / révélé
     const updates = {};
@@ -316,7 +394,6 @@ export async function triggerZoneEffectsForToken({ actor, tokenId, x, y, waypoin
         <div>${actor.name} : ${lines.join("<br>")}</div>
       </div>`
     });
-  }
 }
 
 /**
@@ -460,6 +537,11 @@ export function registerZoneEffectBehavior() {
         label:             new fields.StringField({ initial: "" }),
         hidden:            new fields.BooleanField({ initial: true }),
         onceOnly:          new fields.BooleanField({ initial: true }),
+        // Refrappe au début du tour de qui se tient encore dedans.
+        everyTurn:         new fields.BooleanField({ initial: false }),
+        // Ce qu'un SORT inflige par sa zone restée au sol, figé au lancement
+        // (spell-persist.js). Vide pour un piège posé à la main.
+        spell:             new fields.ObjectField({ initial: {} }),
         // Ignoré par un acteur volant/éthéré (vol, lévitation...) — décocher
         // pour un nuage toxique ou un mur de zone censé toucher tout le monde.
         groundOnly:        new fields.BooleanField({ initial: true }),

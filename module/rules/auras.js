@@ -3,7 +3,7 @@
 import { isPrimaryGM } from "../utils/primary-gm.js";
 import { RPG_AURA_RENDER } from "./aura-render.js";
 import { dropPassifOnStateLabel, effectiveStates } from "./loadout.js";
-import { auraTargetOf } from "./aura-target.js";
+import { auraTargetOf, auraMatchesTarget, auraReaches } from "./aura-target.js";
 
 const REFRESH_DEBOUNCE_MS = 50;
 let _t = null;
@@ -45,151 +45,14 @@ function debounce(fn) {
   _t = setTimeout(fn, REFRESH_DEBOUNCE_MS);
 }
 
-function getDisposition(token) {
-  return Number(token?.document?.disposition ?? token?.disposition ?? 0) || 0;
-}
-
-function tokenGridOrigin(token) {
-  const gs = canvas.grid.size || 100;
-
-  const gx = Math.floor((Number(token.document.x) || 0) / gs);
-  const gy = Math.floor((Number(token.document.y) || 0) / gs);
-
-  return { gx, gy };
-}
-
-function tokenPivotCell(token) {
-  const { gx, gy } = tokenGridOrigin(token);
-
-  // width/height sont en cases
-  const w = Math.max(1, Number(token.document.width ?? 1) || 1);
-  const h = Math.max(1, Number(token.document.height ?? 1) || 1);
-
-  // pivot = centre du footprint (stable)
-  const px = gx + Math.floor((w - 1) / 2);
-  const py = gy + Math.floor((h - 1) / 2);
-
-  return { px, py };
-}
-
-function stableDocCenterPixels(token) {
-  const gs = canvas.grid.size || 100;
-  const doc = token?.document;
-  if (!doc) return { x: 0, y: 0 };
-  const w = Math.max(1, Number(doc.width ?? 1) || 1);
-  const h = Math.max(1, Number(doc.height ?? 1) || 1);
-
-  // centre calculé depuis le DOCUMENT (toujours à jour)
-  // petit epsilon pour éviter les "frontières" de case
-  const eps = 0.001;
+/** Centre du token d'après son DOCUMENT : le dessin peut encore être en route. */
+function docCenter(token) {
+  const gs = canvas?.scene?.grid?.size ?? canvas?.grid?.size ?? 100;
+  const { x, y } = getTokenXY(token);
   return {
-    x: (Number(doc.x) || 0) + (w * gs) / 2 - eps,
-    y: (Number(doc.y) || 0) + (h * gs) / 2 - eps
+    x: x + (Number(token.document.width ?? 1) || 1) * gs / 2,
+    y: y + (Number(token.document.height ?? 1) || 1) * gs / 2
   };
-}
-
-/**
- * Distance entre deux tokens en MÈTRES, avec la même règle de diagonale que
- * le système de déplacement (diagonale pondérée, cf. measureSegmentMeters).
- * Les portées d'aura sont saisies en mètres sur la fiche de sort : il faut
- * mesurer dans la même unité, sinon 3 m se comportait comme 3 cases avec
- * une diagonale comptée double.
- */
-function auraDistanceMeters(tokenA, tokenB) {
-  try {
-    const gs = canvas?.scene?.grid?.size ?? canvas?.grid?.size ?? 100;
-    const dist = canvas?.scene?.grid?.distance ?? 1;
-
-    const axy = getTokenXY(tokenA);
-    const bxy = getTokenXY(tokenB);
-
-    const aw = Math.max(1, Number(tokenA.document.width ?? 1) || 1);
-    const ah = Math.max(1, Number(tokenA.document.height ?? 1) || 1);
-    const bw = Math.max(1, Number(tokenB.document.width ?? 1) || 1);
-    const bh = Math.max(1, Number(tokenB.document.height ?? 1) || 1);
-
-    const ac = { x: axy.x + (aw * gs) / 2, y: axy.y + (ah * gs) / 2 };
-    const bc = { x: bxy.x + (bw * gs) / 2, y: bxy.y + (bh * gs) / 2 };
-
-    const dx = Math.abs(bc.x - ac.x) / gs;
-    const dy = Math.abs(bc.y - ac.y) / gs;
-    const diag = Math.min(dx, dy);
-    const straight = Math.abs(dx - dy);
-
-    let factor = 1.41;
-    try {
-      const D = CONST.GRID_DIAGONALS ?? {};
-      const rule = canvas?.scene?.grid?.diagonals;
-      if (rule === D.EQUIDISTANT) factor = 1;
-      else if (rule === D.ALTERNATING_1 || rule === D.ALTERNATING_2) factor = 1.5;
-    } catch { /* défaut 1.41 */ }
-
-    // Bord à bord : on retire le rayon des deux tokens pour qu'un grand
-    // token soit "dans" l'aura dès que son corps l'atteint.
-    const radiusA = (Math.max(aw, ah) - 1) / 2;
-    const radiusB = (Math.max(bw, bh) - 1) / 2;
-    const centers = (straight + diag * factor);
-    return Math.max(0, centers - radiusA - radiusB) * dist;
-  } catch (e) {
-    return 999999;
-  }
-}
-
-// ✅ 1 case = 1, diagonale = 2
-function gridDistanceSquares(tokenA, tokenB) {
-  try {
-    if (!canvas?.grid || !tokenA?.document || !tokenB?.document) return 999999;
-
-    const gs = canvas.grid.size || 100;
-
-    const axy = getTokenXY(tokenA);
-    const bxy = getTokenXY(tokenB);
-
-    const aw = Math.max(1, Number(tokenA.document.width ?? 1) || 1);
-    const ah = Math.max(1, Number(tokenA.document.height ?? 1) || 1);
-    const bw = Math.max(1, Number(tokenB.document.width ?? 1) || 1);
-    const bh = Math.max(1, Number(tokenB.document.height ?? 1) || 1);
-
-    // centre depuis x/y (override-aware)
-    const eps = 0.001;
-    const ac = { x: axy.x + (aw * gs) / 2 - eps, y: axy.y + (ah * gs) / 2 - eps };
-    const bc = { x: bxy.x + (bw * gs) / 2 - eps, y: bxy.y + (bh * gs) / 2 - eps };
-
-    const oa = canvas.grid.getOffset(ac);
-    const ob = canvas.grid.getOffset(bc);
-
-    const ax = Number(oa?.i ?? oa?.x ?? 0);
-    const ay = Number(oa?.j ?? oa?.y ?? 0);
-    const bx = Number(ob?.i ?? ob?.x ?? 0);
-    const by = Number(ob?.j ?? ob?.y ?? 0);
-
-    return Math.abs(ax - bx) + Math.abs(ay - by); // diag=2
-  } catch (e) {
-    return 999999;
-  }
-}
-
-function isAlly(sourceToken, targetToken) {
-  const s = getDisposition(sourceToken);
-  const t = getDisposition(targetToken);
-  return s === t && t !== CONST.TOKEN_DISPOSITIONS.NEUTRAL;
-}
-
-function isEnemy(sourceToken, targetToken) {
-  const s = getDisposition(sourceToken);
-  const t = getDisposition(targetToken);
-  return (
-    (s === CONST.TOKEN_DISPOSITIONS.FRIENDLY && t === CONST.TOKEN_DISPOSITIONS.HOSTILE) ||
-    (s === CONST.TOKEN_DISPOSITIONS.HOSTILE && t === CONST.TOKEN_DISPOSITIONS.FRIENDLY)
-  );
-}
-
-function targetMatches(auraTarget, sourceToken, targetToken) {
-  const tgt = String(auraTarget ?? "allies");
-  if (tgt === "both") return true;
-  if (tgt === "allies") return isAlly(sourceToken, targetToken);
-  if (tgt === "enemies") return isEnemy(sourceToken, targetToken);
-  return true;
 }
 
 function getAuraSources(tokens) {
@@ -198,6 +61,8 @@ function getAuraSources(tokens) {
   for (const t of tokens) {
     const a = t.actor;
     if (!a) continue;
+    // Un monstre abattu n'émet plus rien ; un personnage à terre est vivant.
+    if (a.type === "monster" && Number(a.system?.ressources?.pv?.valeur ?? 1) <= 0) continue;
 
     // Les états posés PLUS ceux du passif porté : un passif d'aura n'écrit
     // rien dans etatsActifs (loadout.js), il n'émettait donc strictement
@@ -233,7 +98,7 @@ function makeAppliedState({ sourceActor, sourceToken, auraState, targetActor, ta
   const fatigueTick = Number(auraState?.dot?.fatiguePerTick ?? 0) || 0;
 
   return {
-    id: `aura:${sourceActor.id}:${auraState.id}:${targetActor.id}:${targetToken.id}`,
+    id: `aura:${sourceToken.id}:${auraState.id}:${targetActor.id}:${targetToken.id}`,
     // Le libellé est celui de l'effet source, à l'identique. Le suffixe
     // « (Aura) » qu'il portait en faisait un état d'un AUTRE nom pour tout ce
     // qui compare des libellés : il ne remplaçait pas l'état homonyme déjà
@@ -318,7 +183,9 @@ async function setActorStates(actor, newStates) {
   const cur = Array.isArray(actor.system?.etatsActifs) ? actor.system.etatsActifs : [];
   if (JSON.stringify(cur) === JSON.stringify(newStates)) return false;
 
-  await actor.update({ "system.etatsActifs": newStates });
+  // `rpgAura` : le hook qui rafraîchit les auras quand un état change doit
+  // ignorer cette écriture-ci, sans quoi il se relancerait lui-même.
+  await actor.update({ "system.etatsActifs": newStates }, { rpgAura: true });
   if (game.rpg?.status?.recompute) await game.rpg.status.recompute(actor);
   return true;
 }
@@ -366,18 +233,15 @@ export const RPG_AURAS = {
           const min = Number(auraState?.aura?.min ?? 0) || 0;
           const max = Number(auraState?.aura?.max ?? 0) || 0;
 
-          const auraTarget = auraTargetOf(auraState);
-          if (!targetMatches(auraTarget, sourceToken, targetToken)) continue;
+          if (!auraMatchesTarget(auraTargetOf(auraState),
+                                 sourceToken.document.disposition, targetToken.document.disposition)) continue;
+          if (!auraReaches(sourceToken, targetToken, { min, max },
+                           { source: docCenter(sourceToken), target: docCenter(targetToken) })) continue;
 
-          // Portées d'aura en MÈTRES (comme saisies sur la fiche de sort)
-          const dist = auraDistanceMeters(sourceToken, targetToken);
-
-          // ✅ bornes inclusives, avec une petite tolérance pour absorber
-          // les arrondis des diagonales pondérées (ex: 1.41 vs 1.4)
-          const EPS = 0.05;
-          if (dist < min - EPS) continue;
-          if (dist > max + EPS) continue;
-
+          // Deux émetteurs de la même aura ne se cumulent pas (deux états ne
+          // partagent jamais un libellé) : une seule copie.
+          const lbl = String(auraState.label ?? "Aura").trim().toLowerCase();
+          if (applied.some(s => String(s.label).trim().toLowerCase() === lbl)) continue;
           applied.push(makeAppliedState({ sourceActor, sourceToken, auraState, targetActor, targetToken }));
         }
 

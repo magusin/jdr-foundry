@@ -16,6 +16,8 @@
 // s'empile au-dessus du token pour lever toute ambiguïté.
 
 import { auraColorForTag, hexToColorNumber, DEFAULT_AURA_COLOR } from "./aura-colors.js";
+import { auraTargetOf, auraRadiusMeters } from "./aura-target.js";
+import { effectiveStates } from "./loadout.js";
 
 const SCOPE = "rpg";
 const MANUAL_FLAG = "aurasManual";
@@ -65,8 +67,8 @@ function removeGraphics(tokenId) {
 }
 
 /** Anneau min→max plein, teinté par élément ; le rayon min reste marqué d'un trait fin. */
-function drawRing(g, cx, cy, { min = 0, max = 0, color = DEFAULT_AURA_COLOR }) {
-  const rMax = metersToPixels(max);
+function drawRing(g, cx, cy, { min = 0, max = 0, radius = max, color = DEFAULT_AURA_COLOR }) {
+  const rMax = metersToPixels(radius);
   const rMin = metersToPixels(min);
   if (!(rMax > 0)) return;
 
@@ -87,7 +89,7 @@ function drawLabels(g, cx, cy, rings) {
   for (const r of rings) {
     if (!r.label) continue;
     try {
-      const rMax = metersToPixels(r.max);
+      const rMax = metersToPixels(r.radius ?? r.max);
       const style = new PIXI.TextStyle({
         fontFamily: "Signika, sans-serif", fontSize: 13, fontWeight: "700",
         fill: r.color, stroke: "#000000", strokeThickness: 3
@@ -104,8 +106,10 @@ function drawLabels(g, cx, cy, rings) {
 /** Auras "réelles" (sorts) portées par ce token — isAura sur ses etatsActifs. */
 function autoAurasOnToken(token) {
   const actor = token?.actor;
-  const states = Array.isArray(actor?.system?.etatsActifs) ? actor.system.etatsActifs : [];
   const out = [];
+  if (!actor || (actor.type === "monster" && Number(actor.system?.ressources?.pv?.valeur ?? 1) <= 0)) return out;
+  // Passif porté compris : mêmes sources que le calcul (auras.js).
+  const states = effectiveStates(actor);
 
   for (const st of states) {
     if (!st?.isAura) continue;
@@ -114,13 +118,13 @@ function autoAurasOnToken(token) {
     if (max <= 0) continue;
 
     const rem = Number(st?.remaining ?? st?.duration ?? 1) || 0;
-    if (rem <= 0) continue;
+    if (!st.permanent && rem <= 0) continue;
 
     const min = Number(st?.aura?.min ?? 0) || 0;
     const tag = st?.tag ?? null;
 
     out.push({
-      min, max,
+      min, max, target: auraTargetOf(st), radius: auraRadiusMeters(token, max),
       color: auraColorForTag(tag),
       label: `${st.label ?? "Aura"} ${fmtM(min)}–${fmtM(max)}`
     });
@@ -144,7 +148,7 @@ function manualAurasOnToken(token) {
     const tag = cfg?.tag || null;
     const color = cfg?.color ? (hexToColorNumber(cfg.color) ?? auraColorForTag(tag)) : auraColorForTag(tag);
 
-    out.push({ min, max, color, label: `${cfg?.label || key} ${fmtM(min)}–${fmtM(max)}` });
+    out.push({ min, max, target: "both", radius: auraRadiusMeters(token, max), color, label: `${cfg?.label || key} ${fmtM(min)}–${fmtM(max)}` });
   }
 
   return out;
@@ -154,7 +158,9 @@ function drawToken(token) {
   if (!token?.document) return;
   const tokenId = token.document.id;
 
-  const rings = [...autoAurasOnToken(token), ...manualAurasOnToken(token)];
+  // Une créature que ce joueur ne voit pas ne se trahit pas par son aura.
+  const hiddenHere = !game.user?.isGM && (token.document.hidden || token.visible === false);
+  const rings = hiddenHere ? [] : [...autoAurasOnToken(token), ...manualAurasOnToken(token)];
   if (!rings.length) { removeGraphics(tokenId); return; }
 
   const gfx = getGraphics(tokenId);
@@ -217,7 +223,7 @@ export const RPG_AURA_RENDER = {
     // (pas forcément un déplacement de token) : sans ce hook, l'anneau ne
     // se mettrait à jour qu'au prochain mouvement.
     const onUpdateActor = (actor, changed) => {
-      if (changed?.system?.etatsActifs === undefined) return;
+      if (changed?.system?.etatsActifs === undefined && changed?.system?.ressources?.pv === undefined) return;
       for (const t of actor?.getActiveTokens?.() ?? []) drawToken(t);
     };
 

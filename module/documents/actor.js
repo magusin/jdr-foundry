@@ -4,6 +4,7 @@ import {
   DAMAGE_TYPE_KEYS, emptyResistMap, normalizeResistMap, sumResistMaps, isDamageType
 } from "../rules/damage-types.js";
 import { BASE_VITESSE } from "../rules/base-speed.js";
+import { levelBonus } from "../rules/progression.js";
 import { isPassif, equippedPassif, effectiveStates, passifFallbackAllowed } from "../rules/loadout.js";
 
 function clamp(v, min, max) {
@@ -398,7 +399,11 @@ export class RPGActor extends Actor {
     const basePvMax = Number(sys.base.pvMax ?? baseR?.pv?.max ?? 30) || 30;
     const pvFromEnd = Math.floor(effP.endurance / PV_PER_END_STEP) * PV_PER_END_GAIN;
 
-    let pvMax = Math.max(1, basePvMax + pvFromEnd + (Number(bonus.ressources.pvMax ?? 0) || 0));
+    // Progression : +4 PV et +0,5 mana par niveau, PERSONNAGES seulement — un
+    // monstre porte ses PV de niveau dans ses plages (rules/progression.js).
+    const parNiveau = isMonster ? { pv: 0, mana: 0 } : levelBonus(niveau);
+
+    let pvMax = Math.max(1, basePvMax + pvFromEnd + parNiveau.pv + (Number(bonus.ressources.pvMax ?? 0) || 0));
 
     // états -> ressources max (PV OK pour monstres aussi)
     pvMax += Number(flat?.ressources?.pvMax ?? 0) || 0;
@@ -421,7 +426,7 @@ export class RPGActor extends Actor {
       const MANA_PER_INT_STEP = 20;      // 20 INT => +1 mana
       const manaFromInt = Math.floor((Number(effP.intelligence) || 0) / MANA_PER_INT_STEP);
 
-      manaMax = baseManaMax + manaFromInt + (Number(bonus.ressources.manaMax ?? 0) || 0);
+      manaMax = baseManaMax + manaFromInt + parNiveau.mana + (Number(bonus.ressources.manaMax ?? 0) || 0);
 
       // états -> mana max
       manaMax += Number(flat?.ressources?.manaMax ?? 0) || 0;
@@ -435,7 +440,7 @@ export class RPGActor extends Actor {
       sys.regenPv ??              // template base
       baseReg?.pv ??              // system.regeneration.pv
       1
-    ) || 1;
+    ) || (isMonster ? 0 : 1);   // une créature écrite à 0 ne régénère pas
     const regenPvBase = baseRegenPv + Math.floor(effP.dexterite / REGEN_STEP);
 
     // Équipement : des points fermes, ajoutés à la base. Puis les états :

@@ -393,7 +393,8 @@ function combatantFor(actor, combat = game.combat) {
   // Par TOKEN d'abord : deux tokens non liés issus du même prototype
   // partagent l'`actorId`, et chercher par acteur rendait toujours le premier
   // — le second dépensait alors le budget de son voisin.
-  const token = canvas?.tokens?.controlled?.find(t => t.actor === actor)
+  const token = actor.token
+             ?? canvas?.tokens?.controlled?.find(t => t.actor === actor)
              ?? actor.getActiveTokens?.()?.[0] ?? null;
   return (token ? combat.combatants.find(c => c.tokenId === token.id) : null)
       ?? combat.combatants.find(c => c.actorId === actor.id)

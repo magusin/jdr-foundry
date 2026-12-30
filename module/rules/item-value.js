@@ -958,6 +958,16 @@ export const SPELL_TIERS = [
 
 const SPEED_LABELS = { normal: "Normal", rapide: "Rapide", passif: "Passif" };
 
+/** Créatures qu'une zone attrape d'ordinaire : on n'aligne pas dix ennemis serrés. */
+const ZONE_TYPICAL_TARGETS = 4;
+
+/**
+ * Part des créatures encore dans une zone au tour suivant. Elle frappe sans jet
+ * (à l'entrée et en début de tour), mais on en sort : sans ce facteur, un
+ * brasier de 3 tours pèserait autant que trois boules de feu.
+ */
+const ZONE_STAY_SHARE = 0.35;
+
 /**
  * Pèse un sort.
  *
@@ -1010,20 +1020,20 @@ export function computeSpellValue(item, opts = {}) {
   // sinon triplé le poids de chacun de ses effets, sans que rien ne le montre
   // — la fiche ne propose même plus le champ en passif.
   const declaredTargets = isPassif ? 1 : Math.max(1, n(sys.targetCount?.max, 1));
-  // Un rayon de zone PLAFONNE le nombre de cibles réellement atteignables :
-  // la pesée multipliait par `targetCount.max` sans jamais demander si ces
-  // cibles pouvaient tenir ensemble quelque part, si bien qu'« 8 cibles dans
-  // un rayon de 1 m » pesait autant qu'« 8 cibles n'importe où sur la carte ».
-  // La capacité est l'aire du cercle divisée par ~3 m² par créature (une base
-  // d'un mètre et l'espace pour se tenir debout à côté) : 1 m → 1, 2 m → 4,
-  // 3 m → 9, 5 m → 26. Elle ne mord donc que sur les rayons vraiment serrés,
-  // ce qui est l'intention — au-delà, c'est `targetCount.max` qui limite, et
-  // c'est très bien. Rayon 0 (tout l'arsenal existant) ne plafonne rien.
+  // Une ZONE touche tout ce qu'elle couvre, donc `targetCount` n'y compte pas
+  // (spell-zone.js). On la pèse sur le plus petit de trois nombres : ce qui
+  // tient physiquement dans le cercle (≈ 3 m² par créature : 1 m → 1, 2 m → 4,
+  // 3 m → 9), le plafond du sort s'il en a un, et ce qu'une rencontre aligne
+  // vraiment d'adversaires groupés — ou la taille du groupe pour un monstre
+  // (`opts.maxTargets`).
   const zoneRadius = isPassif ? 0 : Math.max(0, n(sys.zoneRadius, 0));
-  const zoneCapacity = zoneRadius > 0
-    ? Math.max(1, Math.round((Math.PI * zoneRadius * zoneRadius) / 3))
-    : Infinity;
-  const targets = Math.min(declaredTargets, zoneCapacity);
+  const targets = zoneRadius > 0
+    ? Math.min(
+        Math.max(1, Math.round((Math.PI * zoneRadius * zoneRadius) / 3)),
+        n(sys.zoneCap, 0) > 0 ? n(sys.zoneCap, 0) : Infinity,
+        Math.max(1, n(opts.maxTargets, ZONE_TYPICAL_TARGETS)))
+    : declaredTargets;
+  const zoneTurns = zoneRadius > 0 ? Math.min(REF_TURNS, Math.max(0, n(sys.zoneTurns, 0))) : 0;
   const cdMax = Math.max(0, n(sys.cooldown?.max, 0));
 
   // ── Dégâts ────────────────────────────────────────────────────────────
@@ -1088,6 +1098,17 @@ export function computeSpellValue(item, opts = {}) {
     }
   }
 
+  // ── Zone qui reste au sol ─────────────────────────────────────────────
+  const stayTicks = zoneTurns * ZONE_STAY_SHARE * targets;
+  if (stayTicks > 0 && rawNormal > 0) {
+    add(`Reste ${zoneTurns} tour(s) au sol`, `${round1(landedNormal)} à qui y entre ou y reste`,
+        landedNormal * stayTicks * DAMAGE_POINT);
+  }
+  if (zoneTurns > 0 && n(sys.zoneSlow, 1) < 1) {
+    add("Ralentit dans la zone", `vitesse ×${round1(n(sys.zoneSlow, 1))}`,
+        (1 - n(sys.zoneSlow, 1)) * PARTY.vitesse * STAT_WEIGHTS.vitesse * (stayTicks / REF_TURNS));
+  }
+
   // ── Vol de vie ────────────────────────────────────────────────────────
   let healSelf = 0;
   if (siphonPct > 0 && damagePerUse > 0) {
@@ -1111,6 +1132,10 @@ export function computeSpellValue(item, opts = {}) {
     add(`Rend ${resource} (${cible === "both" ? "soi + cible" : cible === "target" ? "cible" : "soi"})`,
         `${round1(avg)} × ${heads}`,
         total * DAMAGE_POINT * RESTORE_WEIGHTS[resource]);
+    if (stayTicks > 0 && cible !== "self") {
+      add(`Rend ${resource}, zone au sol`, `${round1(avg)} × ${zoneTurns} tour(s)`,
+          avg * stayTicks * DAMAGE_POINT * RESTORE_WEIGHTS[resource]);
+    }
   }
 
   // ── Effets ────────────────────────────────────────────────────────────
@@ -1432,14 +1457,9 @@ export function computeSpellValue(item, opts = {}) {
   if (!lines.length && !(sys.restores ?? []).length && !(sys.effectsUI ?? []).length) {
     warnings.push("Ce sort ne fait rien de mesurable : ni dégâts, ni récupération, ni effet. Vérifie qu'une ligne de dégâts est bien renseignée.");
   }
-  if (zoneRadius > 0 && targets < declaredTargets) {
-    warnings.push(
-      `Rayon de ${zoneRadius} m : au plus ${targets} créature(s) peuvent y tenir, ` +
-      `alors que le sort en autorise ${declaredTargets}. Pesé sur ${targets} — ` +
-      `monte le rayon, ou baisse le nombre de cibles.`
-    );
+  if (zoneRadius > 0) {
+    warnings.push(`Zone de ${zoneRadius} m : touche TOUT ce qui s'y trouve. Pesée sur ${targets} créature(s).`);
   }
-
   if (targets > 1 && rawNormal > 0 && cdMax === 0) {
     warnings.push(
       `${targets} cibles sans aucune recharge : la puissance est multipliée par ${targets} à chaque tour. ` +
@@ -1466,8 +1486,8 @@ export function computeSpellValue(item, opts = {}) {
   return {
     perUse, perTurn: total, total, rows, tier, warnings, hit, weaponRef,
     vsWeapon: weaponRef > 0 ? Math.round((total / weaponRef) * 100) / 100 : null,
-    damagePerUse: round1(damagePerUse),
-    focusPerUse: round1(focusDamage),
+    damagePerUse: round1(damagePerUse + landedNormal * stayTicks),
+    focusPerUse: round1(focusDamage + landedNormal * stayTicks / targets),
     tickDamagePerUse: round1(tickDamagePerUse),
     healSelfPerUse: round1(healSelf),
     manaCost, fatigueCost, cooldown: cdMax, usesPerTurn, targets, zoneRadius,
@@ -1673,11 +1693,15 @@ export function monsterProfileFromBand(band, lvl, which = "mid", label = "Monstr
   const s = band?.stats ?? {};
   const d = band?.defenses ?? {};
   const pick = (r, fb = 0) => bandPick(r, which, fb);
-  const endurance = Math.max(0, pick(s.endurance));
+  // Une plage écrit la BASE ; le moteur y ajoute +niveau à chaque principale
+  // (actor.js, pvMaxFrom de monster-gen.js). La pesée lit la créature réelle.
+  const niveau = Math.max(1, n(lvl, 1));
+  const princ = (r) => Math.max(0, pick(r)) + niveau;
+  const endurance = princ(s.endurance);
   const pvBase = Math.max(1, pick(band?.pv, 30));
   return {
     label,
-    niveau: Math.max(1, n(lvl, 1)),
+    niveau,
     // Miroir de monster-gen.js : les PV posés valent la plage + 1 PV par
     // tranche de 5 d'Endurance.
     pv: Math.max(1, Math.round(pvBase + Math.floor(endurance / 5))),
@@ -1690,8 +1714,8 @@ export function monsterProfileFromBand(band, lvl, which = "mid", label = "Monstr
     // fiche, et c'est l'appelant qui la fournit.
     allonge: n(band?.allonge, 1),
     principales: {
-      force: Math.max(0, pick(s.force)), intelligence: Math.max(0, pick(s.intelligence)),
-      dexterite: Math.max(0, pick(s.dexterite)), acuite: Math.max(0, pick(s.acuite)),
+      force: princ(s.force), intelligence: princ(s.intelligence),
+      dexterite: princ(s.dexterite), acuite: princ(s.acuite),
       endurance
     },
     defenses: {
@@ -1737,6 +1761,7 @@ function evaluateMonsterAbility(sp, profile, PARTY) {
     stats: profile.principales,
     level: profile.niveau,
     party: PARTY,
+    maxTargets: PARTY.size,
     toucherPhysique: profile.toucherPhysique,
     toucherMagique: profile.toucherMagique
   });

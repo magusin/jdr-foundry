@@ -438,6 +438,10 @@ export async function undoAction(combat, actionId) {
 
   // 6. Marque l'entrée comme annulée
   await updateLogEntry(combat, actionId, { status: "undone" });
+  try {
+    const { removeZonesOfAction } = await import("./spell-persist.js");
+    await removeZonesOfAction(actionId);
+  } catch (e) { errors.push(`zone : ${e.message}`); }
 
   // 7. Supprime le message de résolution
   if (entry.resolutionMessageId) {

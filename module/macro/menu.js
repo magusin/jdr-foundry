@@ -34,9 +34,8 @@
     const combat = getCombat();
     if (!combat || !a) return null;
     const tok = canvas?.tokens?.controlled?.[0] ?? null;
-    const byToken = (tok && tok.actor === a)
-      ? combat.combatants.find(c => c.tokenId === tok.id)
-      : null;
+    const tokId = a.token?.id ?? ((tok && tok.actor === a) ? tok.id : null);
+    const byToken = tokId ? combat.combatants.find(c => c.tokenId === tokId) : null;
     return byToken
         ?? combat.combatants.find(c => c.actorId === a.id)
         ?? null;
@@ -47,7 +46,7 @@
     const current = combat.combatant;
     if (!current) return true;
     if (game.user.isGM) return true; // le MJ peut toujours agir pour débogage/correction
-    return current.actorId === a?.id;
+    return a?.isToken ? current.tokenId === a.token?.id : current.actorId === a?.id;
   };
   const isKO            = (a) => !!a?.system?.derived?.ko;
   const isAgonie        = (a) => !!a?.system?.derived?.agonie;
@@ -131,7 +130,11 @@
   // passer tout passif porté pour une aura, donc pour un sort exigeant une
   // cible (requiresTarget ci-dessous).
   const isAura       = (it) => (Array.isArray(it?.system?.effectsUI) ? it.system.effectsUI : []).some(fx => fx?.isAura);
-  const requiresTarget = (it) => !!(it?.system?.damage?.enabled || isAura(it));
+  // Une zone se vise au clic après « Déclarer » : rien à désigner d'avance.
+  const zoneOf       = (it) => game.rpg?.spellZone?.zoneSpec?.(it) ?? null;
+  // Un effet posé sur SOI (aura comprise) n'a besoin de personne.
+  const requiresTarget = (it) => (game.rpg?.spellZone?.spellAims?.(it) ?? true)
+    && n(it?.system?.targetCount?.min, 1) > 0;
 
   // ── listes ─────────────────────────────────────────────────────────────────
   const weaponsReal = actor.items
@@ -455,7 +458,8 @@
       if (needTgt && !okTargetCount) reasons.push(targetCountMsg);
       if (needTgt && !okRange) reasons.push(rangeMsg);
 
-      const tcTxt = (tcMin > 0 || tcMax > 0) ? `${tcMin}${tcMax !== tcMin ? `–${tcMax}` : ""}` : "—";
+      const zone  = zoneOf(s);
+      const tcTxt = zone ? "tous dans la zone" : (tcMin > 0 || tcMax > 0) ? `${tcMin}${tcMax !== tcMin ? `–${tcMax}` : ""}` : "—";
 
       return `
         <div class="rpg-spell-row" data-item-id="${s.id}" data-item-type="spell">
@@ -474,6 +478,7 @@
               <span>💧 Mana <b class="${okMana ? "" : "bad"}">${manaCost}</b></span>
               <span>📏 Portée <b>${r.min}–${r.max}</b></span>
               <span>🎯 Cibles <b>${tcTxt}</b></span>
+              ${zone ? `<span>⭕ <b>${htmlEscape(game.rpg.spellZone.zoneText(zone))}</b></span>` : ""}
               <span>⏳ CD <b class="${ready ? "cd-ok" : "cd-bad"}">${cdTxt}</b></span>
             </div>
             ${reasons.length ? `<div style="font-size:11px;color:#c0392b;margin-top:2px">${htmlEscape(reasons.join(" • "))}</div>` : ""}
@@ -1153,6 +1158,15 @@
           }
           btn.disabled = false;
           return notify("warn", res?.reason ?? "Déclaration impossible.");
+        }
+
+        // Une zone n'a trouvé ses cibles qu'à la visée : la photo qui sert à
+        // « Annuler » est refaite avec elles (rien n'est encore appliqué).
+        if (zoneOf(item) && combat && res.targets?.length) {
+          snapshot.targetsSnapshot = res.targets.map(({ actor: a }) => ({
+            targetId: a.id, targetUuid: a.uuid, targetPv: n(a.system?.ressources?.pv?.valeur, 0)
+          }));
+          await budgetWrite("cibles de la zone", () => budgetAPI.updateLogEntry(combat, actionId, { snapshot }));
         }
 
         notify("info", `Sort déclaré : ${item.name} — en attente du MJ.`);
