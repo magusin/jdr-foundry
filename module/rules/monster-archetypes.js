@@ -88,7 +88,7 @@ export const ARCHETYPES = [
   {
     key: "soldat", label: "Soldat", icon: "🗡️",
     hint: "l'unité de base d'un combat : 3 à 4 font une rencontre",
-    tkill: 2, share: 0.14, count: 3, fight: 0.33,
+    tkill: 2, share: 0.125, count: 3, fight: 0.33,
     force: 1.1, int: 0.6, dex: 1.0, acu: 0.9, end: 1.0,
     armPct: 15, resPct: 10, armFixe: 1, resFixe: 0,
     vitesse: 8, fatigue: 10, toucher: 0, regenPct: 0,
@@ -133,7 +133,7 @@ export const ARCHETYPES = [
   {
     key: "boss", label: "Boss", icon: "👑",
     hint: "combat de fin d'arc : vérifie que le groupe peut le blesser",
-    tkill: 12, share: 0.14, special: 2, count: 1, fight: 2.5,
+    tkill: 12, share: 0.12, special: 2, count: 1, fight: 2.5,
     force: 1.8, int: 1.6, dex: 1.3, acu: 1.3, end: 2.0,
     armPct: 32, resPct: 30, armFixe: 3, resFixe: 2,
     vitesse: 9, fatigue: 22, toucher: 2, regenPct: 4,
@@ -417,6 +417,9 @@ export function abilityItemData(spec, { img = "icons/svg/sword.svg" } = {}) {
     name: spec.label,
     type: "spell",
     img,
+    // Chaque créature garde SA version : liées par leur nom, toutes les
+    // « Attaque » du monde changeraient de dés en même temps (item-link.js).
+    flags: { rpg: { linkSync: false } },
     system: {
       speed: spec.speed ?? "normal",
       livraison: spec.livraison,

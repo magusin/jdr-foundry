@@ -79,64 +79,27 @@ For both spells (`rules/spells.js`) and weapon attacks (`rules/attack-declare.js
 - **Weapon attacks are single-target**, and deliberately so: `attack-declare.js` stores one `targetUuid`. None of the above applies to them.
 - **Chat visibility** (`rules/chat-visibility.js`): `.rpg-gm-only` spans are stripped from the DOM for non-GMs, `.rpg-hp-secret` spans are stripped unless the viewer owns the referenced actor **or** the referenced actor is a monster with `system.pvReveal === "exact"` (`pct` only unlocks the rounded percentage on the monster sheet itself, per `monster-sheet-v2.js` — chat lines are always exact numbers, so `pct` alone must not unlock them). Both hooks run in `renderChatMessageHTML`. Anything revealing a verdict before GM validation, or an enemy's exact HP/mana/fatigue, must go through one of these wrappers (`gmOnly()` / `hpSecret()`), not be written to raw chat content — this is easy to miss on ambient messages that don't look like "combat" (turn-start DOT ticks in `turn-effects.js`, the per-turn regen message in `init.js`'s `updateCombat` hook), not just the attack/spell resolution flow.
 
-### `zoneRadius` : la portée dit jusqu'où on vise, le rayon dit ce qu'on couvre
+### Zones : tout ce que le cercle couvre, sans plafond
 
-`system.range.max` et `system.zoneRadius` répondent à deux questions différentes, et
-seule la première était vérifiée : `declareSpell` ne testait que lanceur → chaque cible.
-Un sort « rayon 5 m, portée 30 m » laissait donc cibler six créatures dispersées sur toute
-la carte et partait sans broncher — le rayon n'existait dans aucune donnée, c'était une
-règle qui ne vivait que dans la tête du MJ (rapporté exactement ainsi).
+`zoneSpec(item)` (`rules/spell-zone.js`) est le SEUL lecteur des champs de zone d'un sort
+(`zoneRadius`, `zoneTargets`, `zoneSelf`, `zoneCap`, `zoneTurns`, `zoneSlow`). Une zone se
+vise en posant un point (`pickZoneTargets`) et touche toute créature que le cercle atteint ;
+`targetCount` n'y compte pas, seul `zoneCap` (0 = aucun) plafonne.
 
-- **Le test porte sur le DIAMÈTRE du groupe**, pas sur le plus petit cercle qui le contient :
-  `checkZoneSpread` (`spells.js`) refuse dès que deux cibles sont à plus de `2 × rayon`
-  l'une de l'autre, mesuré **bord à bord** comme tout le reste (`rangeDistanceMeters`).
-  C'est volontairement permissif — par le théorème de Jung un ensemble de diamètre `d` tient
-  dans un cercle de rayon `d/√3 ≈ 0,58 d`, donc certaines configurations acceptées ici ne
-  rentreraient pas tout à fait. Refuser un lancement légitime coûte plus cher à la table
-  qu'en laisser passer un limite, et le MJ garde de toute façon le dernier mot cible par
-  cible au moment de valider.
-- **Rayon 0 = pas une zone**, aucune vérification : c'est l'état de tout l'arsenal écrit
-  avant le champ, et rien ne change pour lui. Le champ est aussi dans
-  `PASSIF_NEUTRAL_FIELDS` (un passif ne vise personne).
-- **Le cercle d'aide en dessine DEUX**, et c'est ce qui rendait le champ nécessaire côté
-  interface : `showSpellRangeFromItem` n'affichait que `range.max`, soit précisément le
-  rayon que le joueur ne doit pas croire toucher. La zone est un second cercle, orange,
-  **centré sur la première cible désignée** quand il y en a une (la portée part du lanceur,
-  la zone se pose sur ce qu'il vise) — d'où `_activeRangeTemplates` qui retient désormais
-  une LISTE d'ids par token : l'ancienne version effaçait le précédent à chaque appel et
-  le second cercle mangeait le premier.
-- **Un rayon se VISE, il ne se coche pas.** `pickZoneTargets` (`rules/spell-zone.js`) attend
-  un clic sur le canevas, prend le point comme centre et désigne tout ce que le cercle
-  couvre. `declareSpell` l'appelle **tout seul** quand un sort à rayon part sans aucune
-  cible désignée — et seulement dans ce cas : une sélection faite à la main est un choix,
-  jamais écrasée. Une annulation (Échap, clic droit) abandonne la déclaration, parce que
-  poser la zone « quelque part » par défaut serait pire que ne rien faire. Rien n'est
-  court-circuité ensuite : les cibles trouvées repassent par le chemin normal (un seuil
-  chacune, le MJ coche qui touche). Les écouteurs sont posés en phase de CAPTURE et
-  l'événement est stoppé, sinon le même clic servirait aussi à Foundry (désélection,
-  rectangle de sélection) pendant qu'on l'utilise pour viser. Le plafond `targetCount.max`
-  s'applique aussi à cette sélection — on garde les plus PROCHES du centre — sinon un rayon
-  généreux le contournerait sans un mot.
-- **`system.zoneTargets` filtre par DISPOSITION de token** (`tous` / `allies` / `ennemis`),
-  jamais par type d'acteur — un PNJ hostile est un `character` comme un joueur, et lire un
-  nom de dossier « PJ »/« PNJ » reclasserait tout le monde au premier renommage. « Ennemis »
-  réutilise `areOpposedDisp` (movement-tracker.js), la définition qui décide déjà des
-  attaques d'opportunité : seul le couple Amical ↔ Hostile est une opposition, donc un token
-  **neutre n'est ni allié ni ennemi** et n'est attrapé que par « Tout le monde ». Le filtre
-  vaut aussi pour une sélection manuelle, sinon le champ ne serait qu'une commodité du
-  ciblage automatique : le joueur cocherait son allié lui-même et le sort partirait quand
-  même. Le lanceur est exclu de sa propre zone (son buff passe par `fx.target: self/both`).
-- **Pour une zone, la portée s'applique au CENTRE, pas à chaque cible** : `declareSpell`
-  vérifie les cibles contre `range.max + zoneRadius`. Sans cette marge, un sort « rayon 5 m,
-  portée 30 m » refusait la cible au bord d'une zone posée à 30 m — c'est-à-dire son
-  lancement le plus normal.
-- **La pesée plafonne les cibles par ce qui tient physiquement dans le cercle** : capacité
-  `⌊π r² / 3⌋` (≈ 3 m² par créature), soit 1 à 1 m, 4 à 2 m, 9 à 3 m, 26 à 5 m. Elle ne mord
-  donc que sur les rayons vraiment serrés — au-delà c'est `targetCount.max` qui limite, et
-  c'est très bien. `computeSpellValue` renvoie ce `targets` plafonné, et
-  `evaluateMonsterAbility` le **relit depuis ce retour** plutôt que de refaire sa propre
-  lecture de `targetCount.max` : la division (focus, dégâts sur un seul PJ) et la
-  multiplication (menace, dégâts sur le groupe) doivent porter sur le même nombre.
+- **La mesure va du point au BORD du token** (`pointToTokenMeters`, `utils/grid.js`), avec une
+  tolérance `CIRCLE_BITE` : une grande créature est touchée dès que le cercle la mord. Les
+  auras (`auraReaches`, `aura-target.js`) et les cercles dessinés utilisent la même mesure.
+- **Les tokens cachés sont touchés mais nommés au MJ seulement** (`gmOnly`).
+- `zoneSelf: "auto"` exclut le lanceur, sauf d'une zone réservée aux alliés.
+- `zoneTargets` filtre par DISPOSITION de token, jamais par type d'acteur.
+- **`zoneTurns > 0` laisse la zone sur la carte** : `rules/spell-persist.js` crée une Région
+  `zoneEffet` à la validation du MJ, avec ses dégâts, ses états (`stateFromFx`) et son
+  ralentissement. Elle agit à l'entrée et au début du tour de chacun (`tickZonesForToken`),
+  APRÈS le décompte des états, sinon un état d'un tour posé par la zone expirerait aussitôt.
+  Ordre du début de tour dans `init.js` : budget → états → `expireSpellZones` →
+  `tickZonesForToken` → auras → régén.
+- Les cercles d'aide (`spell-range.js`) sont des dessins PIXI locaux, plus des MeasuredTemplate :
+  un joueur n'a pas besoin de droits, et la zone déclarée est diffusée par `flags.rpg.zoneFx`.
 
 ### Une ligne de dégâts porte son propre élément, sinon celui du sort
 
@@ -279,6 +242,41 @@ Every path that hands an item to an actor was routed through it: drag-and-drop o
 The four that were broken: `fatigueMax` (read in step 3 but absent from 1, 2 and 4); `podsMax` (input existed, nothing else — and it was still missing from the *weapon* sheet after that fix); **`initiativeMod`** (read TWICE in `prepareDerivedData`, at `effective.initiative` and `derived.initiativeMod`, while nothing anywhere fed it — no key in `equipBonus`, no line in `sumBonuses`, no input on either sheet, so no piece of equipment could ever touch initiative); `regenPvPct`/`regenManaPct` (schema, sum and read were all correct, but the inputs were named `system.bonus.regenPv`/`regenMana` — different keys, so the sheet wrote to fields nobody reads). **Those two are now genuinely named `regenPv`/`regenMana` and hold POINTS PER TURN, not a percentage** — the same key namespace the effect side already used (`KEY_TO_BUCKET` in `status-effects.js`), so an equipment bonus and a spell effect finally mean the same thing by the same name, and `computeSpellValue` stopped skipping regen mods for want of a `STAT_WEIGHTS` entry. A percentage was unusable at this scale: `floor(base × (1 + pct/100))` on a base of 1–2 turned anything under +100 % into nothing. `sumBonuses` still reads the legacy key as a fallback, converted to `floor(pct/100)` — exactly what it delivered on a base of 1, so no item silently changes value — and both item sheets delete it (`"-=regenPvPct"`) the first time they are saved. Percentage regen remains reachable through a spell effect's `mode: "pct"`, and `prepareDerivedData` floors the result, malus included. `retraitMod` is the deliberate exception to step 2: it is read directly off each equipped item by `rules/remove-state.js`, never through `sumBonuses`, so it needs 1 and 4 only.
 
 `rules/item-value.js`'s `STAT_WEIGHTS` is a useful fifth check — a field with no weight there produces no line in the pesée, which is how the `regen` breakage was noticed at all.
+
+### Le niveau donne PV et mana — `rules/progression.js`
+
+`levelBonus(niveau)` ajoute 4 PV et 0,5 mana par niveau aux PERSONNAGES dans
+`prepareDerivedData` (réglages de monde `pvParNiveau`/`manaParNiveau`, 0 = désactivé). C'est
+la progression que `partyRefFor` suppose depuis toujours et que rien n'appliquait. Un monstre
+en est exclu : ses PV de niveau sont dans ses plages. Pour la même raison, `buildBand` écrit
+les principales DIMINUÉES du niveau, que le moteur rajoute.
+
+### Générateur — `rules/generator.js` + `sheets/generator-dialog.js`
+
+Le premier calcule et ne crée rien ; le second montre, laisse choisir, puis crée. Exposé sur
+`game.rpg.generator` (`open`, `generate`, `create`).
+
+- **Aucun barème à lui** : socle = `partyRefFor`, bonus = budget en points de `STAT_WEIGHTS`,
+  sort dosé par `computeSpellValue` jusqu'à peser `weaponRef × share × qualité`, monstres =
+  `archetypeProfile`/`buildBand`. Changer la pesée change le générateur.
+- **Un sort à effets cumule jusqu'à trois effets** : un seul pèse souvent moins qu'une attaque.
+- **`linkSync: false` sur tout ce qui n'est pas empilable et naît dans un acteur**, capacités du
+  bouton ⚡ comprises (`abilityItemData`). La synchro appariant par NOM, modifier « Attaque »
+  sur un monstre changeait les dés de celles de tous les autres. Dans le monde, un nom déjà
+  pris reçoit un numéro (`freeName`), pour la même raison.
+- `composeEncounter` additionne les `fight` des archétypes ; les poids de `DIFFICULTIES` ont été
+  réglés sur simulation (le danger croît plus vite que le nombre de créatures).
+- `opts.rng` remplace le hasard pour les tests.
+
+### Effets : catalogue, préréglages, états de la table
+
+`effect-library.js` donne les noms, `effect-presets.js` des valeurs conseillées par niveau
+(`presetFx(key, {level, power})`, au format `effectsUI[]`), `custom-states.js` les états de la
+table (réglage de monde `etatsPersonnalises`), INJECTÉS dans `EFFECT_LIBRARY` avec
+`custom: true` et un `model` complet. Tout ce qui liste le catalogue les voit donc sans code
+particulier ; ne garde jamais une copie du catalogue prise au chargement du module (c'était le
+cas de `LABEL_TAG_TO_KEY` dans `status-icons.js`). Un préréglage ne remplit qu'un effet encore
+vierge (`fxIsEmpty`). `blankFx()` est la seule liste des champs d'un effet neuf.
 
 ### Calibrer un monstre : `rules/monster-archetypes.js` et le bouton ⚡ de la fiche
 

@@ -21,10 +21,13 @@
 // attack-bonus.js, auras.js) : rien n'est réimplémenté ici, on remplit la même
 // structure.
 
+import { presetFx, fxIsEmpty, fxFromState } from "../rules/effect-presets.js";
+import { saveCustomState } from "../rules/custom-states.js";
+import { peseeLevel } from "../rules/item-value.js";
 import { listEffects, getEffectDef, EFFECT_TAGS, effectCatalogByTag } from "../rules/effect-library.js";
 import { STATE_TYPES, AURA_TARGETS } from "../rules/state-builder.js";
 import { DAMAGE_TYPES, DAMAGE_TYPE_KEYS, RESIST_MIN, RESIST_MAX, stateResistanceRows } from "../rules/damage-types.js";
-import { BONUS_SCOPES, WEAPON_CATEGORIES, BONUS_FX_WHEN, normalizeAttackBonus } from "../rules/attack-bonus.js";
+import { BONUS_SCOPES, WEAPON_CATEGORIES, BONUS_FX_WHEN, normalizeAttackBonus, attackBonusFromFx } from "../rules/attack-bonus.js";
 import { MOVEMENT_TYPES } from "../rules/movement-types.js";
 
 /** Libellés des stats modifiables par un état — source unique. */
@@ -94,6 +97,26 @@ export const MOD_KEYS = [
   "vitesse", "initiativeMod", "toucherPhysique", "toucherMagique",
   "fatigueMax", "podsMax", "retraitMod"
 ];
+
+/** Un effet du catalogue, valeurs conseillées comprises, sous la forme d'un état. */
+export function stateFromPreset(key, base = {}) {
+  const fx = presetFx(key, { level: peseeLevel() });
+  if (!fx || fxIsEmpty(fx)) return null;
+  const mods = {};
+  for (const m of fx.mods) (mods[m.stat] ??= { flat: 0, pct: 0 })[m.mode] += m.value;
+  if (fx.movementTypeGrant) mods.movementTypeGrant = fx.movementTypeGrant;
+  const perTick = fx.tick.mode === "heal" ? -fx.tick.flat : (fx.tick.mode === "damage" ? fx.tick.flat : 0);
+  const atk = normalizeAttackBonus(fx.atkScope ? attackBonusFromFx(fx) : null);
+  return {
+    ...base, label: fx.label, type: base.type ?? "custom", tag: fx.tag,
+    duration: fx.duration, remaining: fx.duration, cleanseDC: fx.removeBaseTN,
+    isAura: fx.isAura, ...(fx.isAura ? { aura: { min: 0, max: fx.auraMax, target: fx.auraTarget } } : {}),
+    dot: { flat: perTick, perTick, formula: "", fatiguePerTick: fx.fatigueDot },
+    mods,
+    ...(fx.resistDamageTag ? { resistanceDamage: { tag: fx.resistDamageTag, pct: fx.resistDamagePct } } : {}),
+    ...(atk ? { attackBonus: atk } : {})
+  };
+}
 
 /** État neuf, tel que le proposent les deux fiches. */
 export function stateDefaults() {
@@ -325,10 +348,11 @@ export function ensureStateDialogCSS() {
  * par le même code, sans un seul chemin de lecture supplémentaire.
  *
  * @param {object} state  état de départ (un neuf : voir `stateDefaults`)
- * @param {{title?: string}} opts
+ * @param {{title?: string, modelMode?: boolean}} opts  modelMode : on édite un
+ *   modèle de la bibliothèque (custom-states.js), pas un état posé.
  * @returns {Promise<object|null>}
  */
-export async function editStateDialog(state, { title } = {}) {
+export async function editStateDialog(state, { title, modelMode = false } = {}) {
   const st = normalizeState(state);
   const keys = MOD_KEYS;
 
@@ -472,7 +496,7 @@ export async function editStateDialog(state, { title } = {}) {
       <!-- ══════════ 1 · IDENTITÉ ══════════ -->
       <fieldset class="fx-sec">
         <legend>1 · Identité</legend>
-        <p class="hint">Le catalogue ne fait que pré-remplir le nom et l'élément — tout reste modifiable
+        <p class="hint">Choisir un effet du catalogue remplit la fenêtre avec ses valeurs conseillées tant que tu n'as rien saisi — tout reste modifiable
           ensuite. C'est le couple (nom, élément) qui donne son icône de jeton à l'état, alors qu'un nom
           écrit entièrement à la main n'en a aucune.</p>
 
@@ -969,6 +993,17 @@ export async function editStateDialog(state, { title } = {}) {
       content,
       buttons: [
         { action: "cancel", label: "Annuler", default: false, callback: () => resolve(null) },
+        ...(game.user.isGM && !modelMode ? [{
+          action: "model",
+          label: "Enregistrer + garder en modèle",
+          callback: async (_event, _button, dialog) => {
+            const out = parseForm(dialog.element ?? dialog);
+            const res = await saveCustomState(out);
+            if (res.ok) ui.notifications.info(`« ${out.label} » est maintenant dans tes états personnalisés.`);
+            else ui.notifications.warn(res.reason);
+            resolve(out);
+          }
+        }] : []),
         {
           action: "ok",
           label: "Enregistrer",
@@ -994,6 +1029,18 @@ export async function editStateDialog(state, { title } = {}) {
         if (!def) return;
         if (labelInput) labelInput.value = def.label;
         if (tagSel) tagSel.value = def.tag;
+
+        // Fenêtre encore vierge : on la rouvre remplie, avec le modèle de la
+        // table ou les valeurs conseillées à ce niveau. Dès qu'une valeur est
+        // saisie, le catalogue ne donne plus que le nom et l'élément.
+        const cur = parseForm(root);
+        if (!fxIsEmpty(fxFromState(cur))) return;
+        const filled = def.model
+          ? { ...foundry.utils.deepClone(def.model), id: st.id, label: def.label, tag: def.tag }
+          : stateFromPreset(def.key, st);
+        if (!filled) return;
+        resolve(editStateDialog(filled, { title, modelMode }));
+        dlg.close();
       });
 
       // Les deux champs qui désignent un état PAR SON NOM (la résistance ciblée,

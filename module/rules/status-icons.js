@@ -46,9 +46,11 @@ const statusId = (key) => `rpg-${key}`;
 // deux effets peuvent partager le même nom affiché (ex. "Bénédiction" en
 // Eau et en Magique) tout en restant des entrées distinctes du catalogue.
 const labelTagKey = (label, tag) => `${label}::${tag ?? ""}`;
-const LABEL_TAG_TO_KEY = {};
-for (const [key, def] of Object.entries(EFFECT_LIBRARY)) {
-  LABEL_TAG_TO_KEY[labelTagKey(def.label, def.tag)] = key;
+// Relu à chaque appel : la table ajoute ses propres états (custom-states.js).
+function labelTagToKey() {
+  const out = {};
+  for (const [key, def] of Object.entries(EFFECT_LIBRARY)) out[labelTagKey(def.label, def.tag)] = key;
+  return out;
 }
 
 /**
@@ -57,12 +59,17 @@ for (const [key, def] of Object.entries(EFFECT_LIBRARY)) {
  */
 export function installCustomStatusEffects() {
   try {
-    const existing = Array.isArray(CONFIG.statusEffects) ? CONFIG.statusEffects : [];
+    // Les états de la table sont reposés à chaque passage : renommés, supprimés
+    // ou dotés d'une autre icône depuis.
+    const existing = (Array.isArray(CONFIG.statusEffects) ? CONFIG.statusEffects : [])
+      .filter(e => !e?.rpgCustom);
     const ids = new Set(existing.map(e => e.id));
     for (const [key, def] of Object.entries(EFFECT_LIBRARY)) {
       const id = statusId(key);
       if (ids.has(id)) continue;
-      existing.push({ id, name: def.label, img: iconForEffect(key, def.tag) });
+      existing.push(def.custom
+        ? { id, name: def.label, img: def.img || iconForTag(def.tag), rpgCustom: true }
+        : { id, name: def.label, img: iconForEffect(key, def.tag) });
     }
     CONFIG.statusEffects = existing;
   } catch (e) {
@@ -78,9 +85,10 @@ function wantedStatusIds(actor) {
   // invisible. Les copies d'aura arrivent par la même liste, avec le libellé
   // de leur source, donc leur icône est celle de l'effet d'origine.
   const states = effectiveStates(actor);
+  const byLabel = labelTagToKey();
   const ids = new Set();
   for (const s of states) {
-    const key = LABEL_TAG_TO_KEY[labelTagKey(s?.label, s?.tag)]
+    const key = byLabel[labelTagKey(s?.label, s?.tag)]
       ?? (EFFECT_LIBRARY[s?.type] ? s.type : null);
     if (key) ids.add(statusId(key));
   }

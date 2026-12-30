@@ -63,6 +63,10 @@ import { pickZoneTargets, tokensInZone, pickCanvasPoint, matchesZoneTargets, ZON
 import { installGlobalErrorHandler } from "./utils/error-handler.js";
 import { checkIngredients, computeForgeChance, declareCraft, resolveCraft, getInventoryQty } from "./rules/forge.js";
 import { bindForgeChatButtons } from "./rules/forge-resolve.js";
+import { registerCustomStateSettings, applyCustomStates, customStates, saveCustomState } from "./rules/custom-states.js";
+import { openGenerator, createResults, installGeneratorButtons } from "./sheets/generator-dialog.js";
+import { generate } from "./rules/generator.js";
+import { openCustomStates } from "./sheets/custom-states-dialog.js";
 import * as EffectLibrary from "./rules/effect-library.js";
 import * as Resistances from "./rules/resistances.js";
 import { appendToCampaignJournal, arcPageName } from "./rules/campaign-journal.js";
@@ -599,6 +603,9 @@ Hooks.once("ready", () => {
   });
 
   registerProgressionSettings();
+  registerCustomStateSettings();
+  applyCustomStates();
+  installGeneratorButtons();
 
   game.settings.register("rpg", "peseeNiveauGroupe", {
     name: "Pesée — niveau du groupe",
@@ -1286,6 +1293,9 @@ Hooks.once("ready", () => {
 
     // ✅ game.rpg.effectLibrary : catalogue d'effets nommés (brûlure, poison...)
     game.rpg.effectLibrary = EffectLibrary;
+    applyCustomStates();   // les réglages de monde sont sûrs d'être lisibles ici
+    game.rpg.generator = { open: openGenerator, generate, create: createResults };
+    game.rpg.customStates = { open: openCustomStates, list: customStates, save: saveCustomState };
 
     // ✅ game.rpg.resistances : calcul résistance équipement/buffs
     game.rpg.resistances = Resistances;
@@ -1402,6 +1412,8 @@ Hooks.once("ready", () => {
         ["Distribuer un Objet (MJ)",           "item-distribute.js",    "icons/svg/item-bag.svg",        "gm"],
         ["Distribuer une Recette (MJ)",        "recipe-distribute.js",  "systems/rpg/assets/icons/anvil.svg","gm"],
         ["Gérer l'Or (MJ)",                    "gold.js",               "systems/rpg/assets/icons/coins.svg","gm"],
+        ["🎲 Générateur (MJ)",                 "generator.js",          "systems/rpg/assets/icons/dice.svg", "gm"],
+        ["📚 États personnalisés (MJ)",         "custom-states.js",      "icons/svg/aura.svg",            "gm"],
         ["Auras (mètres)",                     "aura.js",               "icons/svg/aura.svg",            "gm"],
         ["Forcer Effets de Tour (MJ)",         "force-turn.js",         "icons/svg/regen.svg",           "gm"],
         ["Déverrouiller les Compendiums (MJ)", "unlock-compendiums.js", "icons/svg/book.svg",            "gm"],

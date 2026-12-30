@@ -427,10 +427,11 @@ function pushRow(rows, label, value, points, opts = {}) {
  * et le résultat est donc stable, comparable d'une fiche à l'autre.
  *
  * @param {Item|object} item  Item document ou données brutes.
+ * @param {object} opts  opts.level : niveau du groupe de référence (réglage par défaut).
  * @returns {{total:number, rows:Array, tier:object, warnings:Array, slots:number,
  *            category:string}}
  */
-export function computeItemValue(item) {
+export function computeItemValue(item, opts = {}) {
   const type = String(item?.type ?? "");
   const sys = item?.system ?? {};
   const rows = [];
@@ -531,7 +532,7 @@ export function computeItemValue(item) {
     // classement des armes entre elles — seul le barème (TIERS.weapon) a été
     // divisé d'autant. Ce qui appartient vraiment à l'arme, son toucher*, est
     // pesé à part dans la grille de bonus, comme avant.
-    const LEVEL = peseeLevel();
+    const LEVEL = Math.max(1, n(opts.level, peseeLevel()));
     const REF_STAT = scalingRefStat(LEVEL);
     const PARTY = partyRefFor(LEVEL);
     const W = DAMAGE_POINT * PARTY.hitChance;   // un point ENCAISSÉ, pondéré par la touche

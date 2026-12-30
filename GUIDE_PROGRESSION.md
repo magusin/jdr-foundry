@@ -128,78 +128,84 @@ plus intéressant du système pour récompenser un groupe qui prépare le combat
 | Archétype | À jouer par | PV | Score arm./rés. | Armure fixe | Dex | End | Capacité(s) | Vitesse | XP | Palier (pesée) |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 🐀 Piétaille | 6 | 11 | 13/7 | 0/0 | 5 | 3 | 1d6+1 | 8 m | 11 | Trivial |
-| 🗡️ Soldat | 3 | 18 | 27/17 | 1/0 | 5 | 5 | 2d6+3 | 8 m | 25 | Mineur |
+| 🗡️ Soldat | 3 | 18 | 27/17 | 1/0 | 5 | 5 | 2d6+2 | 8 m | 25 | Mineur |
 | 🪓 Brute | 1 | 24 | 51/20 | 2/0 | 4 | 8 | 5d6+5 | 6 m | 38 | Sérieux |
 | 🏹 Rôdeur | 2 | 16 | 13/13 | 0/0 | 7 | 4 | 5d6+3 | 11 m | 30 | Sérieux |
 | ✨ Mage | 2 | 16 | 7/52 | 0/1 | 4 | 3 | 5d6+4 | 7 m | 30 | Sérieux |
 | 🛡️ Élite | 1 | 42 | 51/43 | 2/1 | 6 | 7 | 2d6+1 · 6d6+5 (recharge 2) | 9 m | 75 | Élite |
-| 👑 Boss | 1 | 54 | 72/66 | 3/2 | 7 | 10 | 1d6+2 · 4d6+4 (recharge 2) | 9 m | 188 | Boss |
+| 👑 Boss | 1 | 54 | 72/66 | 3/2 | 7 | 10 | 1d6+1 · 4d6+2 (recharge 2) | 9 m | 188 | Boss |
 
 #### Niveau 3
 
 | Archétype | À jouer par | PV | Score arm./rés. | Armure fixe | Dex | End | Capacité(s) | Vitesse | XP | Palier (pesée) |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 🐀 Piétaille | 6 | 14 | 13/7 | 0/0 | 8 | 5 | 1d6+3 | 8 m | 11 | Trivial |
-| 🗡️ Soldat | 3 | 21 | 25/15 | 1/0 | 9 | 9 | 3d6+1 | 8 m | 25 | Mineur |
+| 🗡️ Soldat | 3 | 21 | 25/15 | 1/0 | 9 | 9 | 2d6+3 | 8 m | 25 | Mineur |
 | 🪓 Brute | 1 | 36 | 49/18 | 2/0 | 6 | 14 | 6d6+8 | 6 m | 38 | Élite |
 | 🏹 Rôdeur | 2 | 20 | 12/12 | 0/0 | 13 | 6 | 6d6+6 | 11 m | 30 | Sérieux |
 | ✨ Mage | 2 | 20 | 7/52 | 0/1 | 7 | 5 | 6d6+6 | 7 m | 30 | Sérieux |
 | 🛡️ Élite | 1 | 63 | 49/41 | 2/1 | 11 | 13 | 2d6+2 · 7d6+8 (recharge 2) | 9 m | 75 | Élite |
-| 👑 Boss | 1 | 90 | 69/63 | 3/2 | 12 | 18 | 1d6+3 · 5d6+5 (recharge 2) | 9 m | 188 | Boss |
+| 👑 Boss | 1 | 90 | 69/63 | 3/2 | 12 | 18 | 1d6+2 · 4d6+6 (recharge 2) | 9 m | 188 | Boss |
 
 #### Niveau 5
 
 | Archétype | À jouer par | PV | Score arm./rés. | Armure fixe | Dex | End | Capacité(s) | Vitesse | XP | Palier (pesée) |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 🐀 Piétaille | 6 | 17 | 12/6 | 0/0 | 12 | 8 | 2d6 | 8 m | 11 | Mineur |
-| 🗡️ Soldat | 3 | 24 | 24/14 | 2/0 | 13 | 13 | 3d6+5 | 8 m | 25 | Sérieux |
+| 🗡️ Soldat | 3 | 24 | 24/14 | 2/0 | 13 | 13 | 3d6+3 | 8 m | 25 | Mineur |
 | 🪓 Brute | 1 | 36 | 46/15 | 3/0 | 9 | 21 | 8d6+8 | 6 m | 38 | Élite |
 | 🏹 Rôdeur | 2 | 25 | 11/11 | 0/0 | 18 | 9 | 8d6+6 | 11 m | 30 | Sérieux |
 | ✨ Mage | 2 | 25 | 6/51 | 0/2 | 10 | 8 | 8d6+6 | 7 m | 30 | Sérieux |
 | 🛡️ Élite | 1 | 63 | 47/39 | 3/2 | 16 | 18 | 3d6+1 · 9d6+10 (recharge 2) | 9 m | 75 | Élite |
-| 👑 Boss | 1 | 90 | 67/61 | 4/3 | 17 | 26 | 2d6 · 6d6+7 (recharge 2) | 9 m | 188 | Boss |
+| 👑 Boss | 1 | 90 | 67/61 | 4/3 | 17 | 26 | 1d6+2 · 5d6+7 (recharge 2) | 9 m | 188 | Boss |
 
 #### Niveau 8
 
 | Archétype | À jouer par | PV | Score arm./rés. | Armure fixe | Dex | End | Capacité(s) | Vitesse | XP | Palier (pesée) |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 🐀 Piétaille | 6 | 20 | 11/5 | 0/0 | 17 | 11 | 2d6+3 | 8 m | 11 | Mineur |
-| 🗡️ Soldat | 3 | 30 | 22/12 | 3/0 | 19 | 19 | 5d6+3 | 8 m | 25 | Sérieux |
+| 🗡️ Soldat | 3 | 30 | 22/12 | 3/0 | 19 | 19 | 4d6+4 | 8 m | 25 | Sérieux |
 | 🪓 Brute | 1 | 48 | 43/12 | 4/0 | 13 | 30 | 11d6+11 | 6 m | 38 | Élite |
 | 🏹 Rôdeur | 2 | 29 | 10/10 | 0/0 | 27 | 13 | 11d6+10 | 11 m | 30 | Sérieux |
 | ✨ Mage | 2 | 32 | 5/50 | 0/3 | 15 | 11 | 11d6+10 | 7 m | 30 | Élite |
 | 🛡️ Élite | 1 | 84 | 44/36 | 4/3 | 23 | 27 | 3d6+5 · 13d6+12 (recharge 2) | 9 m | 75 | Boss |
-| 👑 Boss | 1 | 126 | 63/57 | 5/4 | 25 | 38 | 2d6+2 · 8d6+10 (recharge 2) | 9 m | 188 | Boss |
+| 👑 Boss | 1 | 126 | 63/57 | 5/4 | 25 | 38 | 2d6+1 · 7d6+8 (recharge 2) | 9 m | 188 | Boss |
 
 #### Niveau 12
 
 | Archétype | À jouer par | PV | Score arm./rés. | Armure fixe | Dex | End | Capacité(s) | Vitesse | XP | Palier (pesée) |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 🐀 Piétaille | 6 | 26 | 9/3 | 0/0 | 24 | 16 | 3d6+4 | 8 m | 11 | Mineur |
-| 🗡️ Soldat | 3 | 36 | 19/9 | 4/0 | 27 | 27 | 7d6+7 | 8 m | 25 | Sérieux |
+| 🗡️ Soldat | 3 | 36 | 19/9 | 4/0 | 27 | 27 | 6d6+7 | 8 m | 25 | Sérieux |
 | 🪓 Brute | 1 | 60 | 39/8 | 5/0 | 19 | 43 | 17d6+16 | 6 m | 38 | Élite |
 | 🏹 Rôdeur | 2 | 34 | 8/8 | 0/0 | 38 | 19 | 15d6+14 | 11 m | 30 | Sérieux |
 | ✨ Mage | 2 | 41 | 3/48 | 0/4 | 22 | 16 | 15d6+14 | 7 m | 30 | Élite |
 | 🛡️ Élite | 1 | 105 | 41/33 | 5/4 | 32 | 38 | 5d6+6 · 19d6+19 (recharge 2) | 9 m | 75 | Boss |
-| 👑 Boss | 1 | 162 | 57/51 | 6/5 | 35 | 54 | 3d6+4 · 13d6+12 (recharge 2) | 9 m | 188 | Boss |
+| 👑 Boss | 1 | 162 | 57/51 | 6/5 | 35 | 54 | 3d6+1 · 11d6+11 (recharge 2) | 9 m | 188 | Boss |
 
 ---
 
 ## 2 bis. Ce que coûte réellement une rencontre
 
-Ces chiffres sortent d'une **simulation** du combat avec les valeurs que le
-bouton ⚡ écrit : les PJ concentrent leur feu, les monstres aussi, la régen
-s'applique à chaque tour. Trois valeurs par case : **niveau 1 / 5 / 10**.
+Ces chiffres sortent d'une **simulation** (400 combats par case) avec les
+valeurs que le bouton ⚡ et le générateur écrivent. Trois PJ de référence, un
+seul coup chacun par tour, aucun sort, aucun soin, aucune tactique : c'est un
+**pire cas**. Niveaux **1 / 5 / 10**.
 
-| Rencontre | Tours de combat | PV du groupe dépensés | Plus gros coup encaissé |
+| Rencontre | Tours de combat | PV du groupe dépensés | Défaite totale |
 |---|---|---|---|
-| 6 × 🐀 Piétaille | 8 / 8 / 8 | 49 % / 44 % / 46 % | 17 % / 15 % / 15 % |
-| 3 × 🗡️ Soldat | 8 / 8 / 8 | 58 % / 55 % / 57 % | 33 % / 30 % / 30 % |
-| 1 × 🪓 Brute | 5 / 5 / 4 | 43 % / 43 % / 32 % | 73 % / 70 % / 68 % |
-| 2 × 🏹 Rôdeur | 4 / 4 / 4 | 44 % / 45 % / 45 % | 67 % / 65 % / 59 % |
-| 2 × ✨ Mage | 4 / 4 / 4 | 47 % / 45 % / 46 % | 70 % / 65 % / 61 % |
-| 1 × 🛡️ Élite | 9 / 9 / 9 | 60 % / 58 % / 58 % | 83 % / 78 % / 76 % |
-| 1 × 👑 Boss | 18 / 16 / 16 | 96 % / 78 % / 77 % | 60 % / 54 % / 52 % |
+| 6 × 🐀 Piétaille | 9 / 9 / 8 | 57 / 60 / 57 % | 1 / 4 / 3 % |
+| 3 × 🗡️ Soldat | 9 / 9 / 9 | 67 / 62 / 65 % | 9 / 4 / 11 % |
+| 1 × 🪓 Brute | 5 / 5 / 5 | 47 / 38 / 45 % | 6 / 3 / 4 % |
+| 2 × 🏹 Rôdeur | 5 / 5 / 5 | 50 / 48 / 47 % | 11 / 11 / 11 % |
+| 2 × ✨ Mage | 5 / 5 / 5 | 49 / 49 / 46 % | 10 / 11 / 9 % |
+| 1 × 🛡️ Élite | 9 / 8 / 9 | 60 / 47 / 51 % | 12 / 3 / 3 % |
+| 1 × 👑 Boss | 15 / 14 / 14 | 100 / 89 / 83 % | 39 / 34 / 26 % |
+
+Un groupe qui se sert de ses sorts (environ 40 % de dégâts en plus) ramène un
+boss à 7-15 % de risque de défaite totale : il reste dangereux, il devient
+gagnable. Deux brutes ensemble battent presque toujours un groupe qui ne fait
+que frapper : évite-les avant que les joueurs aient des soins et du contrôle.
 
 Ce qu'il faut y lire :
 
@@ -214,12 +220,51 @@ Ce qu'il faut y lire :
   qu'on voit venir se joue (on se protège, on écourte, on interpose le
   bouclier) ; la même menace lissée n'est qu'une soustraction.
 - **Un boss est un vrai risque de mort**, et au **niveau 1-2 il est à la limite
-  du massacre** (96 % des PV du groupe dépensés). À ces niveaux-là, préfère une
+  du massacre** (tous les PV du groupe y passent). À ces niveaux-là, préfère une
   élite ; garde le boss pour le niveau 3 et au-delà.
 - La simulation est un **pire cas** : elle suppose zéro tactique, zéro soin,
   zéro terrain, et des monstres qui concentrent parfaitement leurs coups sur un
   seul PJ. À la vraie table, tes joueurs feront mieux — c'est justement là que
   le combat devient stratégique.
+
+---
+
+## 2 ter. Le générateur : ne rien saisir à la main
+
+Macro **🎲 Générateur (MJ)**, ou bouton **🎲 Générer** en tête des onglets
+Acteurs et Objets. Tu choisis quoi, le niveau, la qualité et l'élément ; la
+fenêtre propose ; tu relances une ligne (🎲), tu la renommes ou tu la décoches,
+puis **✅ Créer la sélection**.
+
+| Tu demandes | Tu obtiens |
+|---|---|
+| ⚔️ Arme, 🛡️ Armure, 💍 Relique | la pièce au niveau demandé, avec ses bonus, et ses munitions pour un arc |
+| ✨ Sort | attaque, zone, zone qui reste, soin, bénédiction, malédiction, aura, passif |
+| 🎭 Talent, 🧪 Consommable, 🎒 Matériau | prêts à donner |
+| 🧙 Personnage, 🗣️ PNJ | classe, caractéristiques, équipement porté, sorts, talent, argent ; un PNJ a en plus un caractère, une réplique et un secret |
+| 👹 Monstre | plages calibrées, capacités, résistances et faiblesse, butin |
+| 🔥 Rencontre | un groupe de monstres du même thème, avec le nombre à placer |
+
+Les objets vont dans le dossier « 🎲 Générés » du monde, ou directement à un
+personnage. L'effet d'un consommable est un texte à appliquer à la main.
+
+**Qualité** : elle ajoute un budget de points de pesée par-dessus le socle du
+niveau (8 / 18 / 35 / 58 pour Soignée / Rare / Épique / Légendaire). Une pièce
+Ordinaire est ce qu'un personnage de ce niveau doit porter, rien de plus. Le
+palier affiché à côté reste l'échelle absolue du §4 : au niveau 10, une arme
+Ordinaire pèse déjà « Rare », et c'est normal.
+
+**Rencontres** simulées comme ci-dessus : Facile ≈ 20 % des PV du groupe,
+Normale ≈ 47 %, Difficile ≈ 70 %, Boss ≈ 85 %.
+
+### Tes propres états
+
+Macro **📚 États personnalisés (MJ)**, ou le bouton « Enregistrer + garder en
+modèle » de n'importe quelle fenêtre d'état. Un état enregistré apparaît
+ensuite partout où l'on choisit un effet (sorts, résistances, pièges, états
+posés à la main), avec ses valeurs et son icône. Choisir un effet du catalogue
+dans un sort ou un état encore vierge remplit aussi des valeurs conseillées
+pour le niveau du groupe.
 
 ---
 

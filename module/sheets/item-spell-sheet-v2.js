@@ -6,9 +6,10 @@ import { bindSendToActorsButton, bindLinkSyncCheckbox } from "./send-item-dialog
 import {
   DAMAGE_TYPES, DAMAGE_TYPE_KEYS, RESIST_MIN, RESIST_MAX, fxResistTextParts, fxResistanceRows
 } from "../rules/damage-types.js";
-import { computeSpellValue } from "../rules/item-value.js";
+import { computeSpellValue, peseeLevel } from "../rules/item-value.js";
 import { ZONE_TARGETS, ZONE_SELF, zoneSpec, zoneText } from "../rules/spell-zone.js";
 import { WEAPON_CATEGORIES, BONUS_SCOPES, normalizeAttackBonus, attackBonusText, BONUS_FX_WHEN, attackBonusFromFx } from "../rules/attack-bonus.js";
+import { blankFx, presetFx, fxIsEmpty } from "../rules/effect-presets.js";
 import { effectCatalogByTag, getEffectDef, EFFECT_TAGS, normalizeEffectTag } from "../rules/effect-library.js";
 import { modIsScaled } from "../rules/effect-tick.js";
 
@@ -1599,6 +1600,23 @@ static PARTS = foundry.utils.mergeObject(
         if (labelInput && !labelInput.value.trim()) labelInput.value = def.label;
         if (tagSel && def.tag && !tagSel.value) tagSel.value = def.tag;
 
+        // Effet encore vierge : ses valeurs conseillées (ou le modèle de la
+        // table) sont posées d'un coup, à ajuster ensuite. On garde ce que le MJ
+        // a déjà choisi : la cible, le déclencheur, le nom.
+        const effects = this._collectEffectsFromDOM(root.querySelectorAll("details[data-fx-index]"));
+        const cur = effects[Number(fxIdx)];
+        if (cur && fxIsEmpty(cur)) {
+          const preset = presetFx(key, { level: peseeLevel() });
+          if (preset && !fxIsEmpty(preset)) {
+            effects[Number(fxIdx)] = {
+              ...cur, ...preset, id: cur.id, label: labelInput?.value?.trim() || preset.label,
+              target: cur.target ?? preset.target, when: cur.when ?? "hit"
+            };
+            await this._updateAndKeepView({ "system.effectsUI": effects });
+            return;
+          }
+        }
+
         // …puis on enregistre depuis le DOM, sans re-render (la fenêtre ne
         // remonte pas et l'accordéon reste ouvert).
         await this._saveEffects(root);
@@ -1644,30 +1662,7 @@ static PARTS = foundry.utils.mergeObject(
 
   async _actionAddEffect(event) {
     const effects = this._currentEffects();
-    effects.push({
-      id: foundry.utils.randomID(),
-      effectKey: "",
-      label: "",
-      target: "target",
-      when: "hit",
-      duration: 3,
-      permanent: false,
-      isAura: false,
-      auraMin: 0,
-      auraMax: 3,
-      auraTarget: "allies",
-      details: "",
-      tick: { mode: "none", flat: 0, dice: "", stat: "", per: 10, perStep: 0, livraison: "magique" },
-      fatigueDot: 0,
-      // Bonus de dégâts aux attaques : éteint tant qu'aucune portée n'est
-      // choisie (partie 8).
-      atkScope: "", atkCategories: [], atkSpellTags: [], atkFlat: 0, atkPct: 0, atkDice: "",
-      atkLivraison: "", atkTag: "",
-      atkFxLabel: "", atkFxWhen: "hit", atkFxDuration: 1, atkFxRemoveTN: 0,
-      atkFxTag: "", atkFxDotMode: "none", atkFxDotBase: 0, atkFxDotStat: "", atkFxDotPer: 10,
-      mods: [],
-      resists: []
-    });
+    effects.push(blankFx());
     await this._updateAndKeepView({ "system.effectsUI": effects });
   }
 
